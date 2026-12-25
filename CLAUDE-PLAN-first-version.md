@@ -21,6 +21,10 @@ Practice tab:
 
 - It starts with the list of routines, each with Start and Edit. Below it: New routine, Start without a routine, and Log a session from earlier.
 - New users get one sample routine, "Daily Practice": Warm-up 5, Scales 10, Etudes 15, New Songs 20, Review Songs 10. They can edit or delete it.
+- Activities in a routine are reordered with up and down buttons, as dragging is fiddly on phones and takes much more code. Delete is only in the Edit screen, with a confirmation, to keep the list uncluttered. Alex will review both after using them for a while.
+- A new routine can start from an existing one, with the "Start from" dropdown at the top of the New routine form. That's where users look when they want a new routine, it adds no step for an empty one, and the original can't be changed by accident. The name stays empty, to avoid a list full of "Copy of ...".
+- Every activity in a routine has a planned time, from 1 to 600 minutes.
+- Deleting a suggestion that a routine still uses doesn't bring it back when that routine is saved or copied: only names that the user typed are added to the suggestions.
 - During a session, every activity has a play button, the time practiced, the planned time and notes. Starting one activity's timer pauses the others. Minutes can also be typed, so using the timers is optional.
 - Activities can be added and removed during a session, without changing the routine. A skipped activity stays at 0 minutes.
 - Opening an activity shows the notes from the last time it was practiced.
@@ -43,7 +47,6 @@ Left out on purpose:
 
 Data in localStorage (load it with `loadSaved`, which checks it first):
 
-- `practiceLog.routines`: `[{ id, name, activities: [{ name, minutes }] }]`
 - `practiceLog.sessions`: `[{ id, start, end, notes, activities: [{ name, plannedMinutes, seconds, notes }] }]`
 - `practiceLog.currentSession`: the session in progress, so that it survives a reload or a closed tab.
 
@@ -52,15 +55,15 @@ Things to watch out for:
 - Work out a running timer from the time it was started, instead of counting ticks, as browsers slow down or stop pages in the background.
 - For the same reason, the bell may not ring while a phone is locked. Keep the screen on while a timer is running, if the browser supports it.
 - A session belongs to the day it started, also when it goes past midnight.
-- The page may be open in two browser tabs. Saving in one must not undo what was saved in the other, which matters most for sessions.
+- The page may be open in two browser tabs. Saving in one must not undo what was saved in the other, which matters most for sessions. Routines and suggestions already do this, with the `storage` event.
 - A timer that was forgotten and ran for hours must be easy to correct.
 
 ## Steps
 
 1. [x] Skeleton: title bar with `?` and settings, and empty tabs
 2. [x] Activity suggestions in the settings
-3. [ ] Routines: the list with the sample routine, and adding, editing and deleting them. Also suggesting names of activities while typing, and renaming activities in routines.
-4. [ ] Sessions: starting, typing minutes and notes, adding and removing activities, finishing and discarding. Also renaming activities in sessions.
+3. [x] Routines: the list with the sample routine, and adding, editing and deleting them. Also suggesting names of activities while typing, and renaming activities in routines.
+4. [ ] Sessions: the Start buttons for routines, starting without one, typing minutes and notes, adding and removing activities, finishing and discarding. Also renaming activities in sessions.
 5. [ ] Timers and the bell
 6. [ ] Logging an earlier session, and a plain list of sessions in the Review tab to open and edit them
 7. [ ] The rest of the Review tab

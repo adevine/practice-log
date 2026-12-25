@@ -106,6 +106,12 @@
             margin-bottom: 20px;
         }
 
+        h2 {
+            margin: 0 0 14px;
+            font-size: 1.3em;
+            outline: none; /* some headings get the focus when they appear, but that needs no line around them */
+        }
+
         /* ── Buttons ─────────────────────────────────────────────────────── */
         button {
             cursor: pointer;
@@ -125,12 +131,24 @@
         .outlined-btn:hover {
             background-color: #f1f1f1;
         }
+        .outlined-btn:disabled {
+            opacity: 0.35;
+            background-color: white;
+            cursor: default;
+        }
+        .solid-btn {
+            background-color: var(--green);
+        }
+        .solid-btn:hover {
+            background-color: var(--green-hover);
+        }
         .delete-btn {
             color: var(--dark-red);
         }
 
-        /* ── Text boxes ──────────────────────────────────────────────────── */
-        input {
+        /* ── Text boxes and dropdowns ────────────────────────────────────── */
+        input,
+        select {
             box-sizing: border-box;
             padding: 8px;
             border: 1px solid #ccc;
@@ -138,6 +156,122 @@
             color: inherit;
             font-family: inherit;
             font-size: 16px; /* iPhones zoom in on text boxes with smaller text */
+        }
+
+        /* ── Practice tab: the list of routines ──────────────────────────── */
+        #routineList,
+        #activityRows {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+        .routine-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .routine-text {
+            flex: 1;
+            min-width: 0; /* lets long names wrap */
+            overflow-wrap: anywhere;
+        }
+        .routine-name {
+            font-weight: bold;
+        }
+        .routine-length,
+        .routine-summary {
+            color: #666;
+            font-size: 0.9em;
+        }
+        .routine-summary {
+            margin-top: 3px;
+            line-height: 1.35;
+        }
+        #newRoutineBtn {
+            margin-top: 18px;
+        }
+
+        /* ── Practice tab: adding or editing a routine ───────────────────── */
+        #routineName {
+            width: 100%;
+        }
+        #startFromRow {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        #startFromRow[hidden] {
+            display: none;
+        }
+        #startFrom {
+            flex: 1;
+            min-width: 0; /* lets it get narrower than the longest name */
+            background-color: white;
+        }
+        /* the activities, and the headings above them, which use the same widths */
+        .activity-row,
+        .activity-headings {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .activity-row {
+            margin-bottom: 8px;
+        }
+        .activity-headings {
+            margin: 18px 0 5px;
+            color: #666;
+            font-size: 0.85em;
+        }
+        .activity-name {
+            flex: 1;
+            min-width: 0;
+        }
+        .activity-minutes {
+            width: 54px;
+            text-align: center;
+        }
+        /* without the browser's own small up and down arrows, which leave too little room for the number */
+        input.activity-minutes {
+            -moz-appearance: textfield;
+            appearance: textfield;
+        }
+        input.activity-minutes::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+        }
+        /* the up, down and delete buttons. On a phone they have to fit on one line with the text boxes. */
+        .activity-buttons {
+            display: flex;
+            gap: 4px;
+            width: 110px;
+        }
+        .activity-buttons button {
+            flex: 1;
+            height: 37px;
+            padding: 0;
+            font-size: 1em;
+        }
+        .add-activity {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            color: #666;
+        }
+        .error-text {
+            margin: 14px 0 0;
+            color: var(--dark-red);
+        }
+        /* Save and Cancel, with Delete kept away from them on the right */
+        .editor-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 24px;
+        }
+        #deleteRoutineBtn {
+            margin-left: auto;
         }
 
         /* ── Settings ────────────────────────────────────────────────────── */
@@ -159,8 +293,6 @@
         }
         .settings h2 {
             margin: 0;
-            font-size: 1.3em;
-            outline: none; /* it has the focus when the dialog opens, but that needs no line around it */
         }
         .settings h3 {
             margin: 20px 0 8px;
@@ -209,6 +341,10 @@
                 margin: 12px;
                 padding: 15px;
             }
+            /* the arrow that Chrome adds for the suggestions. There is no room for it here, and they also appear while typing. */
+            .activity-name::-webkit-calendar-picker-indicator {
+                display: none !important;
+            }
         }
     </style>
 </head>
@@ -240,7 +376,63 @@
         <p id="instructions" class="instructions" hidden>TODO: instructions</p>
 
         <!-- Practice tab: choosing a routine, and logging a session -->
-        <section id="practiceSection">TODO: Practice</section>
+        <section id="practiceSection">
+            <!-- what the tab starts with: the list of routines -->
+            <div id="routinesView">
+                <h2 id="routinesHeading" tabindex="-1">What are you practicing today?</h2>
+                <ul id="routineList">
+                    <!-- Routines will be added dynamically here, see showRoutines() -->
+                </ul>
+                <p id="noRoutines" class="help-text" hidden>No routines yet. A routine is a list of activities to practice, with the time for each.</p>
+                <button id="newRoutineBtn" class="outlined-btn" onclick="openRoutineEditor(null)">New routine</button>
+            </div>
+
+            <!-- adding or editing a routine, which replaces the list while it's open. There is no submit button, as
+                 pressing Enter in a text box would otherwise save and close it. -->
+            <form id="routineEditor" onsubmit="event.preventDefault()" oninput="showRoutineTotal()" hidden>
+                <h2 id="routineEditorHeading" tabindex="-1"></h2>
+                <!-- only for a new routine: fills in the activities of an existing one. The options are added by showStartFrom(). -->
+                <div id="startFromRow">
+                    <label for="startFrom">Start from</label>
+                    <select id="startFrom" onchange="startFromRoutine(this.value)"></select>
+                </div>
+                <input type="text" id="routineName" required maxlength="60" autocomplete="off" placeholder="Name, e.g. Short practice" aria-label="Name of the routine">
+                <div class="activity-headings" aria-hidden="true">
+                    <span class="activity-name">Activity</span>
+                    <span class="activity-minutes">Minutes</span>
+                    <span class="activity-buttons"></span>
+                </div>
+                <ul id="activityRows">
+                    <!-- Activities will be added dynamically here, see addActivityRow() -->
+                </ul>
+                <div class="add-activity">
+                    <button type="button" id="addActivityBtn" class="outlined-btn" onclick="addActivityRow().querySelector('.activity-name').focus()">Add activity</button>
+                    <span id="routineTotal"></span>
+                </div>
+                <p id="routineError" class="error-text" role="alert" hidden>Please add at least one activity.</p>
+                <div class="editor-buttons">
+                    <button type="button" id="saveRoutineBtn" class="solid-btn" onclick="saveEditedRoutine()">Save</button>
+                    <button type="button" id="cancelRoutineBtn" class="outlined-btn" onclick="closeRoutineEditor()">Cancel</button>
+                    <button type="button" id="deleteRoutineBtn" class="outlined-btn delete-btn" onclick="deleteEditedRoutine()">Delete</button>
+                </div>
+            </form>
+
+            <!-- a row for an activity in the form above. Copied for each activity by addActivityRow(). -->
+            <template id="activityRowTemplate">
+                <li class="activity-row">
+                    <input type="text" class="activity-name" list="activityNames" maxlength="60" autocomplete="off" placeholder="e.g. Scales" aria-label="Activity">
+                    <input type="number" class="activity-minutes" required min="1" max="600" inputmode="numeric" aria-label="Minutes">
+                    <span class="activity-buttons">
+                        <button type="button" class="up-btn outlined-btn" onclick="moveActivityRow(this, -1)" title="Move up" aria-label="Move up">↑</button>
+                        <button type="button" class="down-btn outlined-btn" onclick="moveActivityRow(this, 1)" title="Move down" aria-label="Move down">↓</button>
+                        <button type="button" class="outlined-btn delete-btn" onclick="deleteActivityRow(this)" title="Delete activity" aria-label="Delete activity">✕</button>
+                    </span>
+                </li>
+            </template>
+
+            <!-- the names that the browser suggests while typing the name of an activity, see showActivityNames() -->
+            <datalist id="activityNames"></datalist>
+        </section>
 
         <!-- Review tab: looking back at logged sessions -->
         <section id="reviewSection" hidden>TODO: Review</section>
@@ -273,6 +465,7 @@
         // www.alexdevine.com share the same localStorage.
 
         const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // names of activities, e.g. ["Scales", "Etudes"]
+        const ROUTINES_KEY = 'practiceLog.routines'; // [{ id, name, activities: [{ name, minutes }] }]
 
         // Returns what is saved under a key, or the default if there is nothing yet. If isValid() doesn't recognize what is
         // saved, that is kept under another name instead of being overwritten the next time something is saved.
@@ -292,6 +485,18 @@
             localStorage.setItem(key + '.unrecognized', savedText);
             return defaultValue;
         }
+
+        // When something is saved in another browser tab, use it here too. Otherwise the next save in this tab would undo it.
+        window.addEventListener('storage', event => {
+            if (event.key === ACTIVITY_SUGGESTIONS_KEY) {
+                activitySuggestions = loadActivitySuggestions();
+                showActivityNames();
+                showActivitySuggestions();
+            } else if (event.key === ROUTINES_KEY) {
+                routines = loadRoutines();
+                showRoutines();
+            }
+        });
 
         // ── Header and tabs ─────────────────────────────────────────────────
 
@@ -332,10 +537,19 @@
         const DEFAULT_ACTIVITY_SUGGESTIONS =
             ['Warm-up', 'Scales', 'Etudes', 'New Songs', 'Review Songs', 'Ear Training', 'Sight Reading'];
 
-        let activitySuggestions = loadSaved(ACTIVITY_SUGGESTIONS_KEY, isListOfNames, [...DEFAULT_ACTIVITY_SUGGESTIONS]);
+        let activitySuggestions = loadActivitySuggestions();
+        showActivityNames();
+
+        function loadActivitySuggestions() {
+            return loadSaved(ACTIVITY_SUGGESTIONS_KEY, isListOfNames, [...DEFAULT_ACTIVITY_SUGGESTIONS]);
+        }
+
+        function isName(value) {
+            return typeof value === 'string' && value.trim() !== '';
+        }
 
         function isListOfNames(value) {
-            return Array.isArray(value) && value.every(name => typeof name === 'string' && name.trim() !== '');
+            return Array.isArray(value) && value.every(isName);
         }
 
         // removes spaces around a name, and double spaces inside it
@@ -350,6 +564,12 @@
 
         function saveActivitySuggestions() {
             localStorage.setItem(ACTIVITY_SUGGESTIONS_KEY, JSON.stringify(activitySuggestions));
+            showActivityNames();
+        }
+
+        // updates the names that the browser suggests while typing the name of an activity
+        function showActivityNames() {
+            document.getElementById('activityNames').replaceChildren(...activitySuggestions.map(name => new Option(name)));
         }
 
         // Adds a name to the suggestions, unless it's blank or already one of them
@@ -400,6 +620,7 @@
             // when the user is done changing the name. Only this row is updated, instead of showing the whole list again.
             // Otherwise clicking a button right after typing wouldn't work, as the button would be replaced during the click.
             input.onchange = () => {
+                const oldName = name;
                 const newName = cleanUpName(input.value);
                 const index = activitySuggestions.indexOf(name);
                 const isAlreadyListed = activitySuggestions.some((other, i) => i !== index && isSameName(other, newName));
@@ -413,6 +634,10 @@
                 }
                 saveActivitySuggestions();
                 showName(); // the old name again if the new one is blank
+                // check whether we're renaming a suggestion, and if so offer to rename that activity in routines that use it.
+                if (newName && newName !== oldName) {
+                    offerToRenameActivity(oldName, newName);
+                }
             };
             input.onkeydown = event => {
                 if (event.key === 'Enter') {
@@ -429,6 +654,277 @@
 
             row.append(input, deleteButton);
             return row;
+        }
+
+        // after a suggestion was renamed: asks whether to rename the activity in the routines that use it too
+        function offerToRenameActivity(oldName, newName) {
+            const isUsedIn = routine => routine.activities.some(({ name }) => isSameName(name, oldName));
+            const count = routines.filter(isUsedIn).length;
+            if (count === 0 ||
+                !confirm(`Also rename "${oldName}" to "${newName}" in ${count === 1 ? '1 routine' : `${count} routines`}?`)) {
+                return;
+            }
+            routines.flatMap(({ activities }) => activities).forEach(activity => {
+                if (isSameName(activity.name, oldName)) {
+                    activity.name = newName;
+                }
+            });
+            saveRoutines();
+            // and in the routine being edited, as saving that would otherwise bring back the old name
+            document.querySelectorAll('#activityRows .activity-name').forEach(input => {
+                if (isSameName(cleanUpName(input.value), oldName)) {
+                    input.value = newName;
+                }
+            });
+        }
+
+        // ── Routines ────────────────────────────────────────────────────────
+        // A routine is a list of activities to practice, with the planned minutes for each.
+
+        // The sample routine that new users start with. Its id is always the same, so that it's also the same routine in
+        // two browser tabs that were opened before anything was saved.
+        const SAMPLE_ROUTINE = {
+            id: 'sample',
+            name: 'Daily Practice',
+            activities: [
+                { name: 'Warm-up', minutes: 5 },
+                { name: 'Scales', minutes: 10 },
+                { name: 'Etudes', minutes: 15 },
+                { name: 'New Songs', minutes: 20 },
+                { name: 'Review Songs', minutes: 10 }
+            ]
+        };
+
+        const DEFAULT_ACTIVITY_MINUTES = 10; // for an activity that is added to a routine
+        const MAX_ACTIVITY_MINUTES = 600; // also in the HTML of the text box
+
+        let routines = loadRoutines();
+        let editedRoutineId = null; // the id of the routine in the editor, or null for a new one
+        let startedFromId = ''; // for a new routine: the id of the routine it started from, or '' for an empty one
+        let originalActivities = []; // the activities that the editor was filled with, before the user changed anything
+        showRoutines();
+
+        function loadRoutines() {
+            return loadSaved(ROUTINES_KEY, isListOfRoutines, [structuredClone(SAMPLE_ROUTINE)]);
+        }
+
+        function isListOfRoutines(value) {
+            return Array.isArray(value) && value.every(routine =>
+                isName(routine?.id) && isName(routine.name) && Array.isArray(routine.activities) &&
+                routine.activities.every(activity => isName(activity?.name) && Number.isInteger(activity.minutes) &&
+                    activity.minutes >= 1 && activity.minutes <= MAX_ACTIVITY_MINUTES));
+        }
+
+        function saveRoutines() {
+            localStorage.setItem(ROUTINES_KEY, JSON.stringify(routines));
+            showRoutines();
+        }
+
+        // a number of minutes as text, e.g. "45 min", "1 h" or "1 h 15 min"
+        function formatMinutes(minutes) {
+            const hours = Math.floor(minutes / 60);
+            const parts = [];
+            if (hours > 0) {
+                parts.push(`${hours} h`);
+            }
+            if (minutes % 60 > 0 || hours === 0) {
+                parts.push(`${minutes % 60} min`);
+            }
+            return parts.join(' ');
+        }
+
+        function sumOfMinutes(activities) {
+            return activities.reduce((sum, { minutes }) => sum + minutes, 0);
+        }
+
+        // shows the list of routines
+        function showRoutines() {
+            document.getElementById('routineList').replaceChildren(...routines.map(createRoutineRow));
+            document.getElementById('noRoutines').hidden = routines.length > 0;
+        }
+
+        // creates the row for a routine in the list: its name, length and activities, and an Edit button
+        function createRoutineRow(routine) {
+            const createText = (tag, className, text) => {
+                const element = document.createElement(tag);
+                element.className = className;
+                element.textContent = text;
+                return element;
+            };
+
+            const text = document.createElement('div');
+            text.className = 'routine-text';
+            text.append(
+                createText('span', 'routine-name', routine.name),
+                ' ',
+                createText('span', 'routine-length', formatMinutes(sumOfMinutes(routine.activities))),
+                createText('div', 'routine-summary', routine.activities.map(({ name, minutes }) => `${name} ${minutes}`).join(' · '))
+            );
+
+            const editButton = createText('button', 'outlined-btn', 'Edit');
+            editButton.setAttribute('aria-label', `Edit ${routine.name}`);
+            editButton.onclick = () => openRoutineEditor(routine);
+
+            const row = document.createElement('li');
+            row.className = 'routine-row';
+            row.append(text, editButton);
+            return row;
+        }
+
+        // ── Adding and editing a routine ────────────────────────────────────
+        // Nothing is saved until the user clicks Save. Until then, the changes are only in the form's text boxes.
+
+        // called by the Edit buttons, and with null by the New routine button
+        function openRoutineEditor(routine) {
+            editedRoutineId = routine?.id ?? null;
+            document.getElementById('routineEditorHeading').textContent = routine ? 'Edit routine' : 'New routine';
+            document.getElementById('routineName').value = routine?.name ?? '';
+            showStartFrom();
+            fillActivityRows(routine?.activities ?? []);
+            document.getElementById('deleteRoutineBtn').hidden = !routine;
+            document.getElementById('routinesView').hidden = true;
+            document.getElementById('routineEditor').hidden = false;
+            // not the first text box, as that would open the keyboard on phones, which hides half of the form
+            document.getElementById('routineEditorHeading').focus();
+            window.scrollTo(0, 0);
+        }
+
+        // shows the "Start from" dropdown for a new routine, unless there are no routines to start from
+        function showStartFrom() {
+            startedFromId = '';
+            document.getElementById('startFrom').replaceChildren(
+                new Option('An empty routine', ''),
+                ...routines.map(({ id, name }) => new Option(name, id))
+            );
+            document.getElementById('startFromRow').hidden = editedRoutineId !== null || routines.length === 0;
+        }
+
+        // called by the "Start from" dropdown: replaces the activities in the form with those of a routine, or with an empty
+        // row if the id is ''. The name is left alone, so that the user thinks of a new one.
+        function startFromRoutine(id) {
+            const typed = getTypedActivities();
+            const isChanged = typed.length !== originalActivities.length || typed.some(({ name, minutes }, i) =>
+                name !== originalActivities[i].name || minutes !== originalActivities[i].minutes);
+            if (isChanged && !confirm('Replace the activities you have entered?')) {
+                document.getElementById('startFrom').value = startedFromId;
+                return;
+            }
+            startedFromId = id;
+            fillActivityRows(routines.find(routine => routine.id === id)?.activities ?? []);
+        }
+
+        // replaces the rows in the form with the given activities, or with an empty row if there are none
+        function fillActivityRows(activities) {
+            originalActivities = activities;
+            document.getElementById('activityRows').replaceChildren();
+            if (activities.length > 0) {
+                activities.forEach(addActivityRow);
+            } else {
+                addActivityRow();
+            }
+            document.getElementById('routineError').hidden = true;
+        }
+
+        // goes back to the list of routines, without saving
+        function closeRoutineEditor() {
+            document.getElementById('routineEditor').hidden = true;
+            document.getElementById('routinesView').hidden = false;
+            document.getElementById('routinesHeading').focus();
+            window.scrollTo(0, 0);
+        }
+
+        // adds a row to the end of the form, for the given activity or a new one, and returns it
+        function addActivityRow({ name, minutes } = { name: '', minutes: DEFAULT_ACTIVITY_MINUTES }) {
+            const row = document.getElementById('activityRowTemplate').content.firstElementChild.cloneNode(true);
+            row.querySelector('.activity-name').value = name;
+            row.querySelector('.activity-minutes').value = minutes;
+            document.getElementById('activityRows').append(row);
+            updateActivityRows();
+            return row;
+        }
+
+        // called by the ✕ buttons
+        function deleteActivityRow(button) {
+            button.closest('.activity-row').remove();
+            updateActivityRows();
+        }
+
+        // called by the up (-1) and down (1) buttons
+        function moveActivityRow(button, direction) {
+            const row = button.closest('.activity-row');
+            if (direction < 0) {
+                row.previousElementSibling.before(row);
+            } else {
+                row.nextElementSibling.after(row);
+            }
+            updateActivityRows();
+            // moving the row makes the button lose the keyboard focus. At the end of the list it's disabled, so use the other one.
+            (button.disabled ? row.querySelector('.activity-buttons button:enabled') : button).focus();
+        }
+
+        // after adding, moving or deleting a row: the first one can't move up, and the last one can't move down
+        function updateActivityRows() {
+            document.querySelectorAll('#activityRows .activity-row').forEach(row => {
+                row.querySelector('.up-btn').disabled = !row.previousElementSibling;
+                row.querySelector('.down-btn').disabled = !row.nextElementSibling;
+            });
+            showRoutineTotal();
+        }
+
+        // the activities in the form. Rows without a name are left out.
+        function getTypedActivities() {
+            return [...document.querySelectorAll('#activityRows .activity-row')].map(row => ({
+                name: cleanUpName(row.querySelector('.activity-name').value),
+                minutes: Number(row.querySelector('.activity-minutes').value)
+            })).filter(({ name }) => name);
+        }
+
+        // called on every change in the form
+        function showRoutineTotal() {
+            const total = sumOfMinutes(getTypedActivities());
+            document.getElementById('routineTotal').textContent = total > 0 ? `Total: ${formatMinutes(total)}` : '';
+        }
+
+        // called by the routine editor Save button
+        function saveEditedRoutine() {
+            const nameInput = document.getElementById('routineName');
+            nameInput.value = cleanUpName(nameInput.value);
+            if (!document.getElementById('routineEditor').reportValidity()) {
+                return; // the browser shows what is wrong, e.g. that there is no name
+            }
+            const activities = getTypedActivities();
+            document.getElementById('routineError').hidden = activities.length > 0;
+            if (activities.length === 0) {
+                return;
+            }
+
+            const routine = { id: editedRoutineId ?? crypto.randomUUID(), name: nameInput.value, activities };
+            const index = routines.findIndex(({ id }) => id === routine.id);
+            // Only suggest names that the user typed. Otherwise a suggestion that they deleted would come back whenever they
+            // save or copy a routine that still uses it.
+            activities.filter(({ name }) => !originalActivities.some(original => isSameName(original.name, name)))
+                .forEach(({ name }) => addActivitySuggestion(name));
+
+            if (index >= 0) {
+                routines[index] = routine;
+            } else {
+                routines.push(routine);
+            }
+            saveRoutines();
+            closeRoutineEditor();
+        }
+
+        // called by the routine editor Delete button
+        function deleteEditedRoutine() {
+            const routine = routines.find(({ id }) => id === editedRoutineId);
+            if (routine) { // it may have been deleted in another browser tab
+                if (!confirm(`Are you sure you want to delete the routine "${routine.name}"? This cannot be undone.`)) {
+                    return;
+                }
+                routines = routines.filter(({ id }) => id !== editedRoutineId);
+                saveRoutines();
+            }
+            closeRoutineEditor();
         }
     </script>
 </body>

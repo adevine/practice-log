@@ -127,6 +127,8 @@ export async function openBrowser(test) {
 
     const page = {
         errors: [], // every JavaScript error in the page so far
+        dialogs: [],         // the text of every confirm dialog shown so far
+        acceptDialogs: true, // whether to click OK or Cancel in them
 
         // Runs a function inside the page and returns its result. It can use everything in index.html's script, but
         // nothing from the test, except for any arguments passed after it.
@@ -245,6 +247,9 @@ export async function openBrowser(test) {
             error ? reject(new Error(error.message)) : resolve(result);
         } else if (method === 'Page.loadEventFired') {
             onPageLoaded?.();
+        } else if (method === 'Page.javascriptDialogOpening') {
+            page.dialogs.push(params.message);
+            send('Page.handleJavaScriptDialog', { accept: page.acceptDialogs });
         } else if (method === 'Runtime.exceptionThrown') {
             page.errors.push(params.exceptionDetails.exception?.description);
         }
