@@ -10,6 +10,7 @@
             --green: #4caf50;
             --green-hover: #45a049;
             --dark-green: #2e7d32; /* for green text on white */
+            --dark-red: #c0392b; /* for red text on white */
         }
 
         /* ── Page and header ─────────────────────────────────────────────── */
@@ -114,6 +115,30 @@
             color: white;
             transition: background-color 0.3s;
         }
+        /* less important buttons, with only a line around them. The line and text have the same color. */
+        .outlined-btn {
+            padding: 9px 14px; /* 1px less than other buttons, to make room for the line */
+            border: 1px solid currentColor;
+            background-color: white;
+            color: var(--dark-green);
+        }
+        .outlined-btn:hover {
+            background-color: #f1f1f1;
+        }
+        .delete-btn {
+            color: var(--dark-red);
+        }
+
+        /* ── Text boxes ──────────────────────────────────────────────────── */
+        input {
+            box-sizing: border-box;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            color: inherit;
+            font-family: inherit;
+            font-size: 16px; /* iPhones zoom in on text boxes with smaller text */
+        }
 
         /* ── Settings ────────────────────────────────────────────────────── */
         #settingsDialog {
@@ -135,6 +160,36 @@
         .settings h2 {
             margin: 0;
             font-size: 1.3em;
+            outline: none; /* it has the focus when the dialog opens, but that needs no line around it */
+        }
+        .settings h3 {
+            margin: 20px 0 8px;
+            font-size: 1em;
+        }
+        .help-text {
+            margin: 0 0 12px;
+            color: #666;
+            font-size: 0.85em;
+            line-height: 1.4;
+        }
+        #suggestionList {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+        /* a text box with a button next to it: each suggestion, and the box for adding one */
+        .suggestion-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .suggestion-row input {
+            flex: 1;
+            min-width: 0; /* lets it get narrower than its default width on small phones */
+        }
+        .suggestion-row button {
+            width: 64px; /* the same for all, so that the text boxes line up */
+            padding: 9px 0;
         }
         #closeSettingsBtn {
             display: block;
@@ -194,13 +249,50 @@
     <!-- the settings, opened by the gear button. Clicking outside the dialog closes it too. -->
     <dialog id="settingsDialog" aria-labelledby="settingsHeading" onclick="if (event.target === this) this.close()">
         <div class="settings">
-            <h2 id="settingsHeading">Settings</h2>
-            <p>TODO: task suggestions</p>
-            <button id="closeSettingsBtn" onclick="document.getElementById('settingsDialog').close()">Done</button>
+            <!-- the heading gets the focus when the dialog opens. Otherwise the first text box would, which opens the
+                 keyboard on phones. -->
+            <h2 id="settingsHeading" tabindex="-1" autofocus>Settings</h2>
+
+            <h3>Activity suggestions</h3>
+            <p class="help-text">Suggested when you add an activity to a routine or a session. To rename one, change its text.</p>
+            <ul id="suggestionList">
+                <!-- Suggestions will be added dynamically here, see showActivitySuggestions() -->
+            </ul>
+            <form class="suggestion-row" onsubmit="event.preventDefault(); addTypedSuggestion()">
+                <input type="text" id="newSuggestion" maxlength="60" autocomplete="off" placeholder="New suggestion" aria-label="New suggestion">
+                <button id="addSuggestionBtn" class="outlined-btn">Add</button>
+            </form>
+
+            <button id="closeSettingsBtn" onclick="closeSettings()">Done</button>
         </div>
     </dialog>
 
     <script>
+        // ── Saved data ──────────────────────────────────────────────────────
+        // Everything is saved in localStorage as JSON. All names start with "practiceLog.", as the other apps on
+        // www.alexdevine.com share the same localStorage.
+
+        const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // names of activities, e.g. ["Scales", "Etudes"]
+
+        // Returns what is saved under a key, or the default if there is nothing yet. If isValid() doesn't recognize what is
+        // saved, that is kept under another name instead of being overwritten the next time something is saved.
+        function loadSaved(key, isValid, defaultValue) {
+            const savedText = localStorage.getItem(key);
+            if (savedText === null) {
+                return defaultValue;
+            }
+            try {
+                const value = JSON.parse(savedText);
+                if (isValid(value)) {
+                    return value;
+                }
+            } catch {
+                // not JSON, so it isn't recognized either
+            }
+            localStorage.setItem(key + '.unrecognized', savedText);
+            return defaultValue;
+        }
+
         // ── Header and tabs ─────────────────────────────────────────────────
 
         // called by the ? button in the header: shows or hides the instructions at the top of the card
@@ -212,7 +304,15 @@
 
         // called by the gear button in the header
         function openSettings() {
+            document.getElementById('newSuggestion').value = '';
+            showActivitySuggestions();
             document.getElementById('settingsDialog').showModal();
+        }
+
+        // called by the Done button. Also adds a suggestion that was typed without clicking Add.
+        function closeSettings() {
+            addTypedSuggestion();
+            document.getElementById('settingsDialog').close();
         }
 
         // called by the tabs: 'practice' or 'review'
@@ -224,6 +324,111 @@
             });
             document.getElementById('practiceSection').hidden = name !== 'practice';
             document.getElementById('reviewSection').hidden = name !== 'review';
+        }
+
+        // ── Activity suggestions ────────────────────────────────────────────────
+        // The names suggested when the user types the name of an activity. They can be changed in the settings.
+
+        const DEFAULT_ACTIVITY_SUGGESTIONS =
+            ['Warm-up', 'Scales', 'Etudes', 'New Songs', 'Review Songs', 'Ear Training', 'Sight Reading'];
+
+        let activitySuggestions = loadSaved(ACTIVITY_SUGGESTIONS_KEY, isListOfNames, [...DEFAULT_ACTIVITY_SUGGESTIONS]);
+
+        function isListOfNames(value) {
+            return Array.isArray(value) && value.every(name => typeof name === 'string' && name.trim() !== '');
+        }
+
+        // removes spaces around a name, and double spaces inside it
+        function cleanUpName(name) {
+            return name.trim().replace(/\s+/g, ' ');
+        }
+
+        // "scales" and "Scales" are the same activity
+        function isSameName(name1, name2) {
+            return name1.toLowerCase() === name2.toLowerCase();
+        }
+
+        function saveActivitySuggestions() {
+            localStorage.setItem(ACTIVITY_SUGGESTIONS_KEY, JSON.stringify(activitySuggestions));
+        }
+
+        // Adds a name to the suggestions, unless it's blank or already one of them
+        function addActivitySuggestion(name) {
+            name = cleanUpName(name);
+            if (name && !activitySuggestions.some(suggestion => isSameName(suggestion, name))) {
+                activitySuggestions.push(name);
+                saveActivitySuggestions();
+            }
+        }
+
+        // called by the form below the suggestions in the settings
+        function addTypedSuggestion() {
+            const input = document.getElementById('newSuggestion');
+            addActivitySuggestion(input.value);
+            input.value = '';
+            showActivitySuggestions();
+        }
+
+        // shows the suggestions in the settings
+        function showActivitySuggestions() {
+            document.getElementById('suggestionList').replaceChildren(...activitySuggestions.map(createSuggestionRow));
+        }
+
+        // creates the row for a suggestion in the settings: its name, which can be changed, and a delete button
+        function createSuggestionRow(name) {
+            const row = document.createElement('li');
+            row.className = 'suggestion-row';
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.maxLength = 60;
+            input.autocomplete = 'off';
+            input.value = name;
+            input.setAttribute('aria-label', 'Suggestion');
+
+            const deleteButton = document.createElement('button');
+            deleteButton.className = 'outlined-btn delete-btn';
+            deleteButton.textContent = '✕';
+
+            const showName = () => {
+                input.value = name;
+                deleteButton.title = `Delete ${name}`;
+                deleteButton.setAttribute('aria-label', deleteButton.title);
+            };
+            showName();
+
+            // when the user is done changing the name. Only this row is updated, instead of showing the whole list again.
+            // Otherwise clicking a button right after typing wouldn't work, as the button would be replaced during the click.
+            input.onchange = () => {
+                const newName = cleanUpName(input.value);
+                const index = activitySuggestions.indexOf(name);
+                const isAlreadyListed = activitySuggestions.some((other, i) => i !== index && isSameName(other, newName));
+                if (isAlreadyListed) {
+                    // e.g. "Etude" was changed to "Etudes", which is there too, so only one of them is needed
+                    activitySuggestions.splice(index, 1);
+                    row.remove();
+                } else if (newName) {
+                    activitySuggestions[index] = newName;
+                    name = newName;
+                }
+                saveActivitySuggestions();
+                showName(); // the old name again if the new one is blank
+            };
+            input.onkeydown = event => {
+                if (event.key === 'Enter') {
+                    input.blur(); // which calls onchange if the name was changed
+                }
+            };
+            deleteButton.onclick = () => {
+                // keep the keyboard focus in the list
+                (row.nextElementSibling ?? row.previousElementSibling)?.querySelector('button').focus();
+                activitySuggestions.splice(activitySuggestions.indexOf(name), 1);
+                saveActivitySuggestions();
+                row.remove();
+            };
+
+            row.append(input, deleteButton);
+            return row;
         }
     </script>
 </body>

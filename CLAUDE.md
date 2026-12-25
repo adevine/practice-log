@@ -29,7 +29,7 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
 
 Routines and sessions will be able to come from someone else, through an import or Google Drive, so never trust them. Code running in our page would have access to the Drive token and the data of all the sister apps.
 
-- Show anything the user can enter or import (names of tasks and routines, notes) with `textContent` or `value`, never by putting it into HTML or into an `onclick`.
+- Show anything the user can enter or import (names of activities and routines, notes) with `textContent` or `value`, never by putting it into HTML or into an `onclick`.
 - Check saved and imported data before using it: the right fields, types and ranges. Never overwrite saved data that isn't recognized.
 - If we ever make links clickable, e.g. in notes, only allow `http:` and `https:`, checked when showing the link as well as when saving it. Open links with `rel="noopener noreferrer"`.
 - If we ever allow files to be attached or imported, follow the security rules in practice-roulette's CLAUDE.md.

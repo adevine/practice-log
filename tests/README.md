@@ -27,6 +27,7 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 ## What's tested
 
 - `header.test.mjs`: the title bar with its `?` and settings buttons, and the tabs
+- `activity-suggestions.test.mjs`: the list of activity suggestions in the settings, and how it's saved
 
 ## Good to know
 

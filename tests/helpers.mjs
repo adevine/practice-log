@@ -191,6 +191,21 @@ export async function openBrowser(test) {
         releaseMouse: ({ x, y }) =>
             send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }),
 
+        // Replaces the text in a text box by typing. Like for a user, the page only gets a change event when the text box
+        // loses the focus, e.g. by clicking something else or with pressEnter().
+        async type(selector, text) {
+            await page.click(selector);
+            await page.run(selector => document.querySelector(selector).select(), selector);
+            await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', windowsVirtualKeyCode: 8 });
+            await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', windowsVirtualKeyCode: 8 });
+            await send('Input.insertText', { text });
+        },
+        async pressEnter() {
+            await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+            await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
+            await sleep(50);
+        },
+
         // Picks an option in a dropdown, moves a slider, or fills in a text box
         async choose(selector, value) {
             await page.run((selector, value) => {
