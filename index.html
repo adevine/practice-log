@@ -4,8 +4,227 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Practice Log</title>
+    <style>
+        /* ── Colors used throughout the page (the same as the sister apps) ── */
+        :root {
+            --green: #4caf50;
+            --green-hover: #45a049;
+            --dark-green: #2e7d32; /* for green text on white */
+        }
+
+        /* ── Page and header ─────────────────────────────────────────────── */
+        body {
+            font-family: 'Helvetica Neue', sans-serif;
+            background-color: #f7f7f7;
+            color: #333;
+            margin: 0;
+            padding: 0;
+        }
+        header {
+            background-color: var(--green);
+            position: relative; /* for the settings button on its right */
+        }
+        .title {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 60px; /* room on both sides for the settings button, keeping the heading centered */
+        }
+        h1 {
+            color: white;
+            margin: 0;
+            font-size: clamp(1.05rem, 5vw, 2rem); /* small enough for one line on a phone */
+        }
+        /* the round buttons in the header: ? shows or hides the instructions, and the gear opens the settings */
+        .round-btn {
+            flex-shrink: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.7);
+            font-size: 1.1em;
+            font-weight: bold;
+        }
+        .round-btn:hover,
+        .round-btn[aria-expanded="true"] {
+            background-color: rgba(255, 255, 255, 0.35);
+        }
+        #settingsBtn {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        /* ── Tabs: Practice and Review ───────────────────────────────────── */
+        .tabs {
+            display: flex;
+            justify-content: center;
+            background-color: white;
+            border-bottom: 1px solid #ddd;
+        }
+        .tab-btn {
+            flex: 1;
+            max-width: 260px;
+            min-height: 48px;
+            border-radius: 0;
+            border-bottom: 3px solid transparent;
+            background-color: white;
+            color: #666;
+            font-size: 1em;
+        }
+        .tab-btn:hover {
+            background-color: #f1f8f1;
+        }
+        .tab-btn.selected {
+            border-bottom-color: var(--green);
+            color: var(--dark-green);
+            font-weight: bold;
+        }
+
+        /* ── Main card holding the open tab ──────────────────────────────── */
+        .container {
+            width: 80%;
+            margin: 16px auto;
+            max-width: 700px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+        }
+        /* the instructions at the top of the card, hidden until the ? button in the header is clicked */
+        .instructions {
+            text-align: center;
+            margin-top: 0;
+            margin-bottom: 20px;
+        }
+
+        /* ── Buttons ─────────────────────────────────────────────────────── */
+        button {
+            cursor: pointer;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            color: white;
+            transition: background-color 0.3s;
+        }
+
+        /* ── Settings ────────────────────────────────────────────────────── */
+        #settingsDialog {
+            box-sizing: border-box;
+            width: 460px;
+            max-width: calc(100vw - 24px);
+            padding: 0; /* the padding is on .settings, so that only clicks outside the dialog close it */
+            border: none;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            color: #333;
+        }
+        #settingsDialog::backdrop {
+            background-color: rgba(0, 0, 0, 0.4);
+        }
+        .settings {
+            padding: 20px;
+        }
+        .settings h2 {
+            margin: 0;
+            font-size: 1.3em;
+        }
+        #closeSettingsBtn {
+            display: block;
+            margin: 20px 0 0 auto;
+            padding: 12px 24px;
+            background-color: var(--green);
+            font-size: 1em;
+        }
+        #closeSettingsBtn:hover {
+            background-color: var(--green-hover);
+        }
+
+        /* ── Phones ──────────────────────────────────────────────────────── */
+        @media (max-width: 500px) {
+            .container {
+                width: auto;
+                margin: 12px;
+                padding: 15px;
+            }
+        }
+    </style>
 </head>
 <body>
-    Practice Log
+    <header>
+        <div class="title">
+            <h1>Practice Log</h1>
+            <!-- shows or hides the instructions at the top of the card (see toggleInstructions()) -->
+            <button id="helpBtn" class="round-btn" onclick="toggleInstructions()" title="How to use Practice Log" aria-label="How to use Practice Log" aria-expanded="false" aria-controls="instructions">?</button>
+        </div>
+        <button id="settingsBtn" class="round-btn" onclick="openSettings()" title="Settings" aria-label="Settings">
+            <!-- a gear: a ring with a hole in the middle, and 8 teeth around it -->
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.2"></circle>
+                <circle cx="12" cy="12" r="7"></circle>
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path>
+            </svg>
+        </button>
+    </header>
+
+    <!-- the tabs. The page always opens with the Practice tab (see selectTab()). -->
+    <nav class="tabs">
+        <button class="tab-btn selected" data-tab="practice" onclick="selectTab('practice')" aria-current="page">Practice</button>
+        <button class="tab-btn" data-tab="review" onclick="selectTab('review')" aria-current="false">Review</button>
+    </nav>
+
+    <main class="container">
+        <!-- instructions, hidden until the ? button in the header is clicked -->
+        <p id="instructions" class="instructions" hidden>TODO: instructions</p>
+
+        <!-- Practice tab: choosing a routine, and logging a session -->
+        <section id="practiceSection">TODO: Practice</section>
+
+        <!-- Review tab: looking back at logged sessions -->
+        <section id="reviewSection" hidden>TODO: Review</section>
+    </main>
+
+    <!-- the settings, opened by the gear button. Clicking outside the dialog closes it too. -->
+    <dialog id="settingsDialog" aria-labelledby="settingsHeading" onclick="if (event.target === this) this.close()">
+        <div class="settings">
+            <h2 id="settingsHeading">Settings</h2>
+            <p>TODO: task suggestions</p>
+            <button id="closeSettingsBtn" onclick="document.getElementById('settingsDialog').close()">Done</button>
+        </div>
+    </dialog>
+
+    <script>
+        // ── Header and tabs ─────────────────────────────────────────────────
+
+        // called by the ? button in the header: shows or hides the instructions at the top of the card
+        function toggleInstructions() {
+            const instructions = document.getElementById('instructions');
+            instructions.hidden = !instructions.hidden;
+            document.getElementById('helpBtn').setAttribute('aria-expanded', !instructions.hidden);
+        }
+
+        // called by the gear button in the header
+        function openSettings() {
+            document.getElementById('settingsDialog').showModal();
+        }
+
+        // called by the tabs: 'practice' or 'review'
+        function selectTab(name) {
+            document.querySelectorAll('.tab-btn').forEach(button => {
+                const isSelected = button.dataset.tab === name;
+                button.classList.toggle('selected', isSelected);
+                button.setAttribute('aria-current', isSelected ? 'page' : 'false');
+            });
+            document.getElementById('practiceSection').hidden = name !== 'practice';
+            document.getElementById('reviewSection').hidden = name !== 'review';
+        }
+    </script>
 </body>
 </html>

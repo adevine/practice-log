@@ -1,4 +1,4 @@
-# Practice Log practice log for musicians - project guide for Claude
+# Practice Log for musicians - project guide for Claude
 
 Practice Log is a static website, hosted on Github Pages, which allows a user to plan music practice sessions, and also log them to provide a daily history of practice.
 
@@ -25,12 +25,21 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
     - Prefix all NEW storage names with `practiceLog`, e.g. a localStorage key `practiceLog.someKey`.
     - Never clear storage wholesale (e.g. `localStorage.clear()`), as that would delete the other apps' data too.
 
+## Security rules
+
+Routines and sessions will be able to come from someone else, through an import or Google Drive, so never trust them. Code running in our page would have access to the Drive token and the data of all the sister apps.
+
+- Show anything the user can enter or import (names of tasks and routines, notes) with `textContent` or `value`, never by putting it into HTML or into an `onclick`.
+- Check saved and imported data before using it: the right fields, types and ranges. Never overwrite saved data that isn't recognized.
+- If we ever make links clickable, e.g. in notes, only allow `http:` and `https:`, checked when showing the link as well as when saving it. Open links with `rel="noopener noreferrer"`.
+- If we ever allow files to be attached or imported, follow the security rules in practice-roulette's CLAUDE.md.
+
 ## Status
 
 Keep this section short: only what is in progress, and ideas for later. The plan for a larger feature gets its own file while it's being built (`CLAUDE-PLAN-<feature>.md`, also listed in `_config.yml`). When it's finished, move the decisions worth keeping to CLAUDE-DECISIONS.md, without the steps and commits, and delete the plan.
 
-In progress: nothing at the moment.
+In progress: the first version, see [CLAUDE-PLAN-first-version.md](CLAUDE-PLAN-first-version.md).
 
 Ideas for later:
 
-TBD
+- A printable summary of a week or month, for the student's teacher.

@@ -1,0 +1,61 @@
+// The title bar with its ? and settings buttons, and the tabs
+
+import { test } from 'node:test';
+import { openBrowser } from './helpers.mjs';
+
+test('the tabs', async t => {
+    const page = await openBrowser(t);
+    await page.openWith();
+    const getState = async () => ({
+        selected: await page.run(() => [...document.querySelectorAll('.tab-btn.selected, .tab-btn[aria-current="page"]')].map(button => button.textContent)),
+        practice: await page.isShown('#practiceSection'),
+        review: await page.isShown('#reviewSection')
+    });
+    await page.checkEqual('the page opens with Practice', await getState(), { selected: ['Practice'], practice: true, review: false });
+    await page.openTab('Review');
+    await page.checkEqual('Review can be opened', await getState(), { selected: ['Review'], practice: false, review: true });
+    await page.openTab('Practice');
+    await page.checkEqual('and Practice again', await getState(), { selected: ['Practice'], practice: true, review: false });
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
+test('the instructions', async t => {
+    const page = await openBrowser(t);
+    await page.openWith();
+    await page.checkEqual('they are hidden at first', await page.isShown('#instructions'), false);
+    await page.click('#helpBtn');
+    await page.checkEqual('the ? button shows them', await page.isShown('#instructions'), true);
+    await page.click('#helpBtn');
+    await page.checkEqual('and hides them again', await page.isShown('#instructions'), false);
+});
+
+test('the settings dialog', async t => {
+    const page = await openBrowser(t);
+    await page.openWith();
+    await page.click('#settingsBtn');
+    await page.checkEqual('the gear button opens it', await page.isShown('#settingsDialog'), true);
+    await page.click('#settingsHeading');
+    await page.checkEqual('clicking inside it doesn\'t close it', await page.isShown('#settingsDialog'), true);
+    await page.click('#closeSettingsBtn');
+    await page.checkEqual('Done closes it', await page.isShown('#settingsDialog'), false);
+
+    await page.click('#settingsBtn');
+    await page.pressMouse({ x: 5, y: 5 });
+    await page.releaseMouse({ x: 5, y: 5 });
+    await page.waitFor(() => !document.getElementById('settingsDialog').open);
+    await page.check('clicking outside it does too', true);
+});
+
+test('the title bar on a phone', async t => {
+    const page = await openBrowser(t);
+    await page.setSize(320, 640);
+    await page.openWith();
+    const layout = await page.run(() => ({
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        gap: document.getElementById('settingsBtn').getBoundingClientRect().left - document.getElementById('helpBtn').getBoundingClientRect().right,
+        headingLines: document.querySelector('h1').getClientRects().length && Math.round(document.querySelector('h1').offsetHeight / parseFloat(getComputedStyle(document.querySelector('h1')).fontSize))
+    }));
+    await page.check('nothing is wider than the screen', layout.overflow <= 0, layout);
+    await page.check('the buttons don\'t touch each other', layout.gap > 0, layout);
+    await page.check('the heading is on one line', layout.headingLines === 1, layout);
+});

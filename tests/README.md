@@ -1,6 +1,6 @@
 # Tests
 
-These tests open Practice Log in a hidden copy of Chrome, and click, type and add files like a user would. They need [Node](https://nodejs.org) 22 or later and Chrome, and nothing has to be installed with npm.
+These tests open Practice Log in a hidden copy of Chrome, and click and type like a user would. They need [Node](https://nodejs.org) 22 or later and Chrome, and nothing has to be installed with npm.
 
 ## Running them
 
@@ -12,11 +12,11 @@ All tests:
 
 One file:
 
-    node --test tests/links.test.mjs
+    node --test tests/header.test.mjs
 
 Only the tests with a certain name (the names in `test("...")`):
 
-    node --test --test-name-pattern="practice task"
+    node --test --test-name-pattern="settings"
 
 Run them again whenever a file changes:
 
@@ -26,8 +26,10 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 
 ## What's tested
 
-TODO
+- `header.test.mjs`: the title bar with its `?` and settings buttons, and the tabs
 
 ## Good to know
 
-TODO
+- `helpers.mjs` has the code for controlling Chrome. It started as a copy of the one in violin-tuner, without the sound parts.
+- Every test starts Chrome with a new, empty profile, so your own Chrome and its data aren't affected.
+- To see what a test sees, add `await page.saveScreenshot('scratch/page.png');` to it.
