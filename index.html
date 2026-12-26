@@ -225,7 +225,9 @@
             gap: 6px;
         }
         .activity-row {
-            margin-bottom: 8px;
+            flex-wrap: wrap; /* the notes are on a line of their own */
+            row-gap: 4px;
+            margin-bottom: 14px; /* more than above the notes, to show which activity they belong to */
         }
         .activity-headings {
             margin: 18px 0 5px;
@@ -259,6 +261,19 @@
             height: 37px;
             padding: 0;
             font-size: 1em;
+        }
+        /* the notes for an activity, or a link to add them */
+        .activity-extra {
+            width: 100%;
+            padding-left: 14px;
+            box-sizing: border-box;
+        }
+        .activity-extra .link-btn {
+            padding: 2px 0 4px;
+        }
+        .activity-extra textarea {
+            min-height: 38px;
+            field-sizing: content; /* grows with the text, in browsers that support it */
         }
         .add-activity {
             display: flex;
@@ -389,6 +404,13 @@
         }
         .step-top .session-name {
             font-size: 1.15em;
+        }
+        /* what to do, from the routine */
+        .planned-notes {
+            margin: 6px 0 0;
+            line-height: 1.4;
+            white-space: pre-line; /* shows the line breaks */
+            overflow-wrap: anywhere;
         }
         /* large enough to read from a music stand */
         .step-clock {
@@ -666,6 +688,10 @@
                         <button type="button" class="down-btn outlined-btn" onclick="moveActivityRow(this, 1)" title="Move down" aria-label="Move down">↓</button>
                         <button type="button" class="outlined-btn delete-btn" onclick="deleteActivityRow(this)" title="Delete activity" aria-label="Delete activity">✕</button>
                     </span>
+                    <div class="activity-extra">
+                        <button type="button" class="add-note-btn link-btn" onclick="showActivityNotes(this.closest('.activity-row')).focus()">Add note</button>
+                        <textarea class="activity-notes" rows="1" placeholder="What to do, e.g. finger exercises, vibrato" aria-label="Note" hidden></textarea>
+                    </div>
                 </li>
             </template>
 
@@ -715,6 +741,7 @@
                         <h3 class="session-name"></h3>
                         <button class="edit-time-btn link-btn"></button>
                     </div>
+                    <p class="planned-notes"></p>
                     <div class="step-clock">
                         <span class="step-time"></span>
                         <input type="number" class="activity-minutes" min="0" max="600" inputmode="numeric" aria-label="Minutes practiced">
@@ -774,12 +801,13 @@
         // saved with them later, without changing the format.
 
         const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // { activitySuggestions: [{ name }] }
-        const ROUTINES_KEY = 'practiceLog.routines'; // { routines: [{ id, name, activities: [{ name, minutes }] }] }
+        const ROUTINES_KEY = 'practiceLog.routines'; // { routines: [{ id, name, activities: [{ name, minutes, notes }] }] }
         // Finished sessions: { sessions: [{ id, start, end, routine: { id, name }, notes,
-        //     activities: [{ name, plannedMinutes, seconds, notes }] }] }
+        //     activities: [{ name, plannedMinutes, plannedNotes, seconds, notes }] }] }
         // The start and end are texts like "2026-12-25T16:30:00.000Z". plannedMinutes is 0 for activities that weren't in the
         // routine, and seconds is the time practiced, which is 0 for skipped activities. The routine is null for sessions that
-        // were started without one, and missing in the very first ones.
+        // were started without one, and missing in the very first ones. plannedNotes are a copy of the notes in the routine, which
+        // say what to do. If there are none, they are missing in both places. The notes in a session are how it went.
         const SESSIONS_KEY = 'practiceLog.sessions';
         // The session in progress: like one in the list, but without an end. Its activities can also have a status, which is
         // 'done' or 'skipped', and the one whose timer is running has a timerStart, which is a text like the start.
@@ -1107,7 +1135,11 @@
         function isRoutine(value) {
             return isName(value?.id) && isName(value.name) && Array.isArray(value.activities) &&
                 value.activities.every(activity => isName(activity?.name) && Number.isInteger(activity.minutes) &&
-                    activity.minutes >= 1 && activity.minutes <= MAX_ACTIVITY_MINUTES);
+                    activity.minutes >= 1 && activity.minutes <= MAX_ACTIVITY_MINUTES && isTextOrMissing(activity.notes));
+        }
+
+        function isTextOrMissing(value) {
+            return value === undefined || typeof value === 'string';
         }
 
         function saveRoutines() {
@@ -1198,8 +1230,8 @@
         // row if the id is ''. The name is left alone, so that the user thinks of a new one.
         function startFromRoutine(id) {
             const typed = getTypedActivities();
-            const isChanged = typed.length !== originalActivities.length || typed.some(({ name, minutes }, i) =>
-                name !== originalActivities[i].name || minutes !== originalActivities[i].minutes);
+            const isChanged = typed.length !== originalActivities.length || typed.some(({ name, minutes, notes }, i) =>
+                name !== originalActivities[i].name || minutes !== originalActivities[i].minutes || notes !== originalActivities[i].notes);
             if (isChanged && !confirm('Replace the activities you have entered?')) {
                 document.getElementById('startFrom').value = startedFromId;
                 return;
@@ -1221,13 +1253,24 @@
         }
 
         // adds a row to the end of the form, for the given activity or a new one, and returns it
-        function addActivityRow({ name, minutes } = { name: '', minutes: DEFAULT_ACTIVITY_MINUTES }) {
+        function addActivityRow({ name, minutes, notes } = { name: '', minutes: DEFAULT_ACTIVITY_MINUTES }) {
             const row = document.getElementById('activityRowTemplate').content.firstElementChild.cloneNode(true);
             row.querySelector('.activity-name').value = name;
             row.querySelector('.activity-minutes').value = minutes;
+            if (notes) {
+                showActivityNotes(row).value = notes;
+            }
             document.getElementById('activityRows').append(row);
             updateActivityRows();
             return row;
+        }
+
+        // called by the Add note links: shows the text box for the notes instead of the link, and returns it
+        function showActivityNotes(row) {
+            const notesInput = row.querySelector('.activity-notes');
+            notesInput.hidden = false;
+            row.querySelector('.add-note-btn').hidden = true;
+            return notesInput;
         }
 
         // called by the ✕ buttons
@@ -1262,7 +1305,8 @@
         function getTypedActivities() {
             return [...document.querySelectorAll('#activityRows .activity-row')].map(row => ({
                 name: cleanUpName(row.querySelector('.activity-name').value),
-                minutes: Number(row.querySelector('.activity-minutes').value)
+                minutes: Number(row.querySelector('.activity-minutes').value),
+                notes: row.querySelector('.activity-notes').value.trim() || undefined // this leaves it out when it's saved
             })).filter(({ name }) => name);
         }
 
@@ -1276,6 +1320,10 @@
         function saveEditedRoutine() {
             const nameInput = document.getElementById('routineName');
             nameInput.value = cleanUpName(nameInput.value);
+            // an activity without a name is left out, but not if that would lose the notes that were typed for it
+            document.querySelectorAll('#activityRows .activity-row').forEach(row => {
+                row.querySelector('.activity-name').required = row.querySelector('.activity-notes').value.trim() !== '';
+            });
             if (!document.getElementById('routineEditor').reportValidity()) {
                 return; // the browser shows what is wrong, e.g. that there is no name
             }
@@ -1354,7 +1402,7 @@
             const isRoutineOrNone = routine => (routine ?? null) === null || (isName(routine.id) && isName(routine.name));
             return isName(value?.id) && isDateText(value.start) && isRoutineOrNone(value.routine) && typeof value.notes === 'string' &&
                 Array.isArray(value.activities) && value.activities.every(activity =>
-                    isName(activity?.name) && typeof activity.notes === 'string' &&
+                    isName(activity?.name) && typeof activity.notes === 'string' && isTextOrMissing(activity.plannedNotes) &&
                     Number.isInteger(activity.plannedMinutes) && activity.plannedMinutes >= 0 && activity.plannedMinutes <= MAX_ACTIVITY_MINUTES &&
                     Number.isInteger(activity.seconds) && activity.seconds >= 0 && activity.seconds <= MAX_SECONDS);
         }
@@ -1380,7 +1428,8 @@
                 start: new Date().toISOString(),
                 routine: routine && { id: routine.id, name: routine.name },
                 notes: '',
-                activities: (routine?.activities ?? []).map(({ name, minutes }) => ({ name, plannedMinutes: minutes, seconds: 0, notes: '' }))
+                activities: (routine?.activities ?? []).map(({ name, minutes, notes }) =>
+                    ({ name, plannedMinutes: minutes, plannedNotes: notes, seconds: 0, notes: '' }))
             };
             continueSession();
             document.getElementById('newActivity').value = ''; // may be left from the previous session
@@ -1517,6 +1566,9 @@
         function createSessionStep(activity) {
             const item = document.getElementById('sessionStepTemplate').content.firstElementChild.cloneNode(true);
             item.querySelector('.session-name').textContent = activity.name;
+            const plannedNotes = item.querySelector('.planned-notes');
+            plannedNotes.textContent = activity.plannedNotes ?? '';
+            plannedNotes.hidden = !activity.plannedNotes;
             item.querySelector('.step-time').hidden = isEditingTime;
             item.querySelector('.step-progress').hidden = activity.plannedMinutes === 0;
             const planned = activity.plannedMinutes ? `/ ${activity.plannedMinutes} min` : '';
@@ -1824,6 +1876,7 @@
             const activities = currentSession.activities.map(activity => ({
                 name: activity.name,
                 plannedMinutes: activity.plannedMinutes,
+                plannedNotes: activity.plannedNotes,
                 seconds: activity.status === 'skipped' ? 0 : getSeconds(activity),
                 notes: activity.notes
             }));

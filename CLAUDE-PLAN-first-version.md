@@ -24,6 +24,8 @@ Practice tab:
 - Activities in a routine are reordered with up and down buttons, as dragging is fiddly on phones and takes much more code. Delete is only in the Edit screen, with a confirmation, to keep the list uncluttered. Alex will review both after using them for a while.
 - A new routine can start from an existing one, with the "Start from" dropdown at the top of the New routine form. That's where users look when they want a new routine, it adds no step for an empty one, and the original can't be changed by accident. The name stays empty, to avoid a list full of "Copy of ...".
 - Every activity in a routine has a planned time, from 1 to 600 minutes.
+- An activity in a routine can have a note that says what to do, e.g. "finger exercises, vibrato". A session shows it below the name of the activity, and keeps a copy, so that changing the routine doesn't change the history. The notes in a session are for how it went.
+    - For now, the routine's note can't be edited during a session, to keep it simple. The session's own copy would make that easy to add.
 - Deleting a suggestion that a routine still uses doesn't bring it back when that routine is saved or copied: only names that the user typed are added to the suggestions.
 - During a session, users go from step to step. One activity is open, as a card with a large clock, the notes from the last time it was practiced, and new notes. The others are one line each. `scratch/session-mockup.html` is the mockup for this.
     - Using the timers is optional: without any time yet, there is a button like "Did 10 min" that enters the planned time. Minutes can also be typed with Edit time, which stops the timer, as it would otherwise add to the typed time.

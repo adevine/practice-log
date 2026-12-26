@@ -187,6 +187,23 @@ test('the details of an activity', async t => {
     await page.checkEqual('nothing is shown if there are no notes from before', await page.isShown('.last-time'), false);
 });
 
+test('notes in the routine', async t => {
+    const page = await openBrowser(t);
+    const html = '<img src=x onerror="window.isHacked = true">';
+    await open(page, { routines: [{ ...ROUTINE, activities: [{ ...ROUTINE.activities[0], notes: 'Vibrato\nSlowly ' + html }, ROUTINE.activities[1]] }] });
+    await page.click(START_BUTTON);
+    await page.checkEqual('the card shows them, as text', [await page.text('.planned-notes'), await page.run(() => window.isHacked ?? false)], ['Vibrato\nSlowly ' + html, false]);
+    await page.checkEqual('the notes of the session are still empty', await getValue(page, '.session-step textarea'), '');
+    await page.click('.done-btn');
+    await page.checkEqual('nothing is shown for an activity without them', await page.isShown('.planned-notes'), false);
+    await page.click('#finishSessionBtn');
+    await page.checkEqual('the session keeps a copy', (await getSavedList(page, 'sessions'))[0].activities,
+        [{ ...createActivity('Scales', 5, 5), plannedNotes: 'Vibrato\nSlowly ' + html }, createActivity('Etudes', 10)]);
+    await open(page, { routines: [{ ...ROUTINE, activities: [{ ...ROUTINE.activities[0], notes: 5 }] }] });
+    await page.checkEqual('notes that aren\'t a text aren\'t used', await page.run(() => routines[0].id), 'sample');
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
 test('notes from last time in several routines', async t => {
     const page = await openBrowser(t);
     const warmUp = [{ name: 'Warm-up', minutes: 5 }];
@@ -259,7 +276,7 @@ test('saved data', async t => {
 
     const withActivity = change => ({ ...good, activities: [{ ...good.activities[0], ...change }] });
     for (const unrecognized of [5, {}, { ...good, start: 'yesterday' }, { ...good, notes: null }, { ...good, routine: 5 }, { ...good, routine: { id: 'a' } }, withActivity({ name: '' }),
-        withActivity({ seconds: '60' }), withActivity({ seconds: -1 }), withActivity({ plannedMinutes: 601 }), withActivity({ notes: 5 }),
+        withActivity({ seconds: '60' }), withActivity({ seconds: -1 }), withActivity({ plannedMinutes: 601 }), withActivity({ notes: 5 }), withActivity({ plannedNotes: 5 }),
         withActivity({ status: 'other' }), withActivity({ timerStart: 5 }), { ...good, activities: [1, 2].map(() => ({ ...good.activities[0], timerStart: good.start })) }]) {
         await open(page, { currentSession: unrecognized, sessions: [{ ...good, end: 5 }] });
         await page.checkEqual(`${JSON.stringify(unrecognized)} isn't used, but kept`, [await isInSession(page), await getSaved(page, 'currentSession.unrecognized')], [false, unrecognized]);

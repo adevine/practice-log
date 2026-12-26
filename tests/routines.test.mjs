@@ -136,7 +136,7 @@ test('editing a routine', async t => {
     await page.checkEqual('the form shows it', [await page.run(() => document.getElementById('routineName').value), await getRows(page)],
         ['Short', ['Scales 5', 'Etudes 10', 'New Songs 50']]);
 
-    const getDisabled = () => page.run(() => [...document.querySelectorAll('.activity-row button')].map(({ disabled }) => disabled ? 'x' : '-').join(''));
+    const getDisabled = () => page.run(() => [...document.querySelectorAll('.activity-buttons button')].map(({ disabled }) => disabled ? 'x' : '-').join(''));
     await page.checkEqual('the first can\'t move up, and the last not down', await getDisabled(), 'x-----' + '-x-');
     await page.click(inRow(1, '.down-btn'));
     await page.checkEqual('the down button', await getRows(page), ['Etudes 10', 'Scales 5', 'New Songs 50']);
@@ -168,6 +168,47 @@ test('editing a routine', async t => {
     await page.click('#saveRoutineBtn');
     await page.checkEqual('Save replaces it', await getSaved(page),
         [{ id: 'a', name: 'Quick', activities: [{ name: 'Etudes', minutes: 600 }, { name: 'Scales', minutes: 5 }] }, LONG]);
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
+test('notes for the activities', async t => {
+    const page = await openBrowser(t);
+    const withNote = { ...SHORT, activities: [{ ...SHORT.activities[0], notes: 'G major\nSlowly' }, ...SHORT.activities.slice(1)] };
+    const getNotes = () => page.run(() => [...document.querySelectorAll('.activity-notes')].map(input => input.checkVisibility() ? input.value : null));
+    await openWithRoutines(page, SHORT);
+    await page.click(editButton(1));
+    await page.checkEqual('there are only links at first', [await getNotes(), await page.isShown(inRow(1, '.add-note-btn'))], [[null, null, null], true]);
+    await page.click(inRow(1, '.add-note-btn'));
+    await page.checkEqual('clicking one shows a text box with the focus', [await getNotes(), await page.isShown(inRow(1, '.add-note-btn')),
+        await page.run(() => document.activeElement.className)], [['', null, null], false, 'activity-notes']);
+    await page.type(inRow(1, '.activity-notes'), ' G major\nSlowly ');
+    await page.click(inRow(2, '.add-note-btn'));
+    await page.click('#saveRoutineBtn');
+    await page.checkEqual('it is saved, but not an empty one', await getSaved(page), [withNote]);
+    await page.reload();
+    await page.click(editButton(1));
+    await page.checkEqual('it is there when editing again', await getNotes(), ['G major\nSlowly', null, null]);
+    await page.click(inRow(1, '.down-btn'));
+    await page.checkEqual('it moves with the activity', await getNotes(), [null, 'G major\nSlowly', null]);
+    await page.click('#cancelRoutineBtn');
+
+    await page.click('#newRoutineBtn');
+    await page.type('#routineName', 'Copy');
+    await page.choose('#startFrom', 'a');
+    await page.checkEqual('it is copied to a new routine', await getNotes(), ['G major\nSlowly', null, null]);
+    await page.choose('#startFrom', '');
+    await page.checkEqual('without a question if nothing was changed', page.dialogs, []);
+    await page.choose('#startFrom', 'a');
+    await page.type(inRow(1, '.activity-notes'), 'D major');
+    await page.choose('#startFrom', '');
+    await page.checkEqual('but with one if the note was', page.dialogs, ['Replace the activities you have entered?']);
+    await page.click(inRow(1, '.add-note-btn'));
+    await page.type(inRow(1, '.activity-notes'), 'No name');
+    await page.click('#addActivityBtn');
+    await page.type(inRow(2, '.activity-name'), 'Trills');
+    await page.click('#saveRoutineBtn');
+    await page.checkEqual('a note without a name isn\'t lost', [await page.isShown('#routineEditor'), await page.run(() =>
+        document.activeElement === document.querySelector('.activity-name:required'))], [true, true]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 

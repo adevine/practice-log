@@ -43,3 +43,4 @@ In progress: the first version, see [CLAUDE-PLAN-first-version.md](CLAUDE-PLAN-f
 Ideas for later:
 
 - A printable summary of a week or month, for the student's teacher.
+- Support practice strategies from "Learn Faster, Perform Better" by Molly Gebrian, such as interleaving and spacing, so that it's more than a time tracker.
