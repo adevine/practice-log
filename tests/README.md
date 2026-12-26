@@ -29,7 +29,8 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 - `header.test.mjs`: the title bar with its `?` and settings buttons, and the tabs
 - `activity-suggestions.test.mjs`: the list of activity suggestions in the settings, and how it's saved
 - `routines.test.mjs`: the list of routines, adding, editing and deleting them, and renaming activities in them
-- `sessions.test.mjs`: starting, filling in, finishing and discarding a session, and how it's saved
+- `sessions.test.mjs`: going through a session step by step, finishing and discarding it, and how it's saved
+- `timers.test.mjs`: the timers in a session, the bell, and keeping the screen on
 
 ## Good to know
 

@@ -25,12 +25,16 @@ Practice tab:
 - A new routine can start from an existing one, with the "Start from" dropdown at the top of the New routine form. That's where users look when they want a new routine, it adds no step for an empty one, and the original can't be changed by accident. The name stays empty, to avoid a list full of "Copy of ...".
 - Every activity in a routine has a planned time, from 1 to 600 minutes.
 - Deleting a suggestion that a routine still uses doesn't bring it back when that routine is saved or copied: only names that the user typed are added to the suggestions.
-- During a session, every activity has a play button, the time practiced, the planned time and notes. Starting one activity's timer pauses the others. Minutes can also be typed, so using the timers is optional.
-- Activities can be added and removed during a session, without changing the routine. A skipped activity stays at 0 minutes.
-    - For now, every activity has a ✕ button that removes it. To be revisited when the timers are added, as a play button leaves less room, and as clicking ✕ really means skipping an activity.
-    - No separate mode for removing activities, as that feels like editing a document. That fits a routine, but during a session users should just go from step to step, and do or skip each one.
-- Opening an activity shows the notes from the last time it was practiced.
-- When an activity reaches its planned time, a bell rings and the timer keeps counting. It doesn't go on to the next activity.
+- During a session, users go from step to step. One activity is open, as a card with a large clock, the notes from the last time it was practiced, and new notes. The others are one line each. `scratch/session-mockup.html` is the mockup for this.
+    - Using the timers is optional: without any time yet, there is a button like "Did 10 min" that enters the planned time. Minutes can also be typed with Edit time, which stops the timer, as it would otherwise add to the typed time.
+    - Done and Skip open the next activity. If the timer was running, it goes on with that one, so that users can keep playing. If another activity's timer is running, that one opens instead.
+    - That it opens by itself can surprise new users, so the finished activity turns green and folds up while the next one opens.
+    - Starting a routine doesn't start the timer, as the user may still be tuning.
+    - Skip never asks anything, but has an Undo. A skipped activity is saved with 0 minutes, even if it had a time.
+    - Clicking another activity opens it without stopping the running timer. Starting another timer does stop it. An activity that is done can be opened to correct it, and stays done.
+    - A running timer goes on when the page is closed, as phones often close pages in the background. It counts up to 24 hours.
+- Activities can be added during a session, without changing the routine. Only those can be removed. The others can only be skipped, as removing them felt like editing a document.
+- When an activity reaches its planned time, a bell rings and the timer keeps counting. It doesn't go on to the next activity. The bell is the same sound file as in practice-roulette.
 - There are also notes for the whole session.
 - There is at most one unfinished session. The Practice tab shows it instead of the routines until it's finished or discarded, also after closing the browser. It's saved on every change, so there is no Save button.
 - A session needs at least one minute of practice to be finished, as forgetting to enter the time is a likely mistake. Activities at 0 minutes are saved too, to show what was skipped.
@@ -57,7 +61,7 @@ Things to watch out for:
 - For the same reason, the bell may not ring while a phone is locked. Keep the screen on while a timer is running, if the browser supports it.
 - A session belongs to the day it started, also when it goes past midnight.
 - The page may be open in two browser tabs. Saving in one must not undo what was saved in the other, which matters most for sessions. This is done with the `storage` event, and by loading the sessions again before adding one.
-- A timer that was forgotten and ran for hours must be easy to correct.
+- A timer that was forgotten and ran for hours must be easy to correct, also after Finish was clicked (step 6).
 
 ## Steps
 
@@ -65,7 +69,7 @@ Things to watch out for:
 2. [x] Activity suggestions in the settings
 3. [x] Routines: the list with the sample routine, and adding, editing and deleting them. Also suggesting names of activities while typing, and renaming activities in routines.
 4. [x] Sessions: the Start buttons for routines, starting without one, typing minutes and notes, adding and removing activities, finishing and discarding. Also renaming activities in sessions.
-5. [ ] Timers and the bell. Also a quick way to enter the planned time as the time practiced, for users who don't use the timers.
+5. [x] Going through a session step by step, timers and the bell. Also a quick way to enter the planned time as the time practiced, for users who don't use the timers.
 6. [ ] Logging an earlier session, changing the start and end of a session (the end is when Finish was clicked, which is wrong if the user forgot to), and a plain list of sessions in the Review tab to open and edit them
 7. [ ] The rest of the Review tab
 8. [ ] The instructions behind the `?` button

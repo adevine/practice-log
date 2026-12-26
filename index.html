@@ -287,41 +287,43 @@
             color: #666;
             font-size: 0.9em;
         }
+        /* an activity that isn't open: one line. Clicking it opens the activity. */
         .session-activity {
-            padding: 8px 0;
+            box-sizing: border-box; /* so that the height can be animated, see animateHeight() */
+            display: flex;
+            align-items: center;
+            gap: 8px;
             border-bottom: 1px solid #eee;
         }
         .session-row {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        /* the name of the activity, and below it the start of its notes. Clicking it shows or hides the details. */
-        .session-toggle {
             flex: 1;
             min-width: 0;
             display: flex;
             align-items: center;
             gap: 8px;
-            padding: 8px 0;
+            min-height: 48px;
+            padding: 6px 0;
             background: none;
             color: inherit;
             font-family: inherit;
             font-size: 1em;
             text-align: left;
         }
-        .session-toggle::before {
-            content: '▸';
-            color: #666;
-        }
-        .session-toggle[aria-expanded="true"]::before {
-            transform: rotate(90deg);
+        /* a check mark if the activity is done, or a triangle while its timer is running */
+        .session-mark {
+            width: 18px;
+            flex-shrink: 0;
+            color: var(--dark-green);
+            text-align: center;
         }
         .session-text {
+            flex: 1;
             min-width: 0;
         }
         .session-name {
             display: block;
+            margin: 0;
+            font-size: 1em;
             font-weight: bold;
             overflow-wrap: anywhere;
         }
@@ -334,19 +336,126 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .session-planned {
-            width: 66px; /* the same for all, so that the text boxes line up */
+        .session-time {
+            flex-shrink: 0;
             color: #666;
             font-size: 0.9em;
+            font-variant-numeric: tabular-nums; /* all digits are equally wide, so that a running time doesn't wobble */
         }
-        .session-details {
-            padding: 4px 0 8px 20px;
+        .session-activity.done .session-time,
+        .session-activity.running .session-time {
+            color: inherit;
+        }
+        .session-activity.running .session-time {
+            font-weight: bold;
+        }
+        .session-activity.skipped .session-row {
+            min-height: 36px;
+            color: #666;
+            font-size: 0.9em;
+            cursor: default;
+        }
+        .session-activity.skipped .session-name {
+            font-weight: normal;
+        }
+        /* small buttons that look like links: Undo and Edit time */
+        .link-btn {
+            flex-shrink: 0;
+            padding: 8px 0;
+            background: none;
+            color: #666;
+            font-size: 0.85em;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+        .link-btn:hover {
+            color: #333;
+        }
+
+        /* the open activity: a card with everything for this step */
+        .session-step {
+            box-sizing: border-box;
+            margin: 10px 0;
+            padding: 14px;
+            border: 2px solid var(--green);
+            border-radius: 8px;
+            background-color: #f6fbf6;
+        }
+        .step-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 10px;
+        }
+        .step-top .session-name {
+            font-size: 1.15em;
+        }
+        /* large enough to read from a music stand */
+        .step-clock {
+            display: flex;
+            justify-content: center;
+            align-items: baseline;
+            gap: 8px;
+            height: 62px; /* the same with the text box, so that the buttons don't move */
+            margin: 4px 0 6px;
+        }
+        .step-time {
+            font-size: 2.8em;
+            font-weight: 300;
+            font-variant-numeric: tabular-nums;
+        }
+        .step-clock.reached .step-time {
+            color: var(--dark-green);
+            font-weight: bold;
+        }
+        .step-clock .activity-minutes {
+            width: 80px;
+            font-size: 1.5em;
+        }
+        .step-planned {
+            color: #666;
+        }
+        .step-progress {
+            height: 6px;
+            border-radius: 3px;
+            background-color: #dcebdc;
+            overflow: hidden;
+        }
+        .step-progress div {
+            height: 100%;
+            background-color: var(--green);
+        }
+        .step-buttons {
+            display: flex;
+            gap: 8px;
+            margin: 14px 0;
+        }
+        .step-buttons button {
+            flex: 1;
+            padding: 13px 4px;
+            font-size: 0.95em;
+            white-space: nowrap;
+        }
+        .step-buttons .skip-btn,
+        .step-buttons .remove-btn {
+            flex: 0 0 68px;
+        }
+        .skip-btn {
+            color: #666;
+        }
+        #allDone {
+            margin: 16px 0;
+            padding: 14px;
+            border-radius: 8px;
+            background-color: #e8f5e9;
+            text-align: center;
+            font-weight: bold;
         }
         .last-time {
             margin: 0 0 10px;
             padding: 8px 10px;
             border-left: 3px solid var(--green);
-            background-color: #f7f7f7;
+            background-color: white;
             font-size: 0.9em;
             line-height: 1.4;
             white-space: pre-line; /* shows the line breaks in the notes */
@@ -357,13 +466,6 @@
             width: 100%;
             min-height: 64px;
             resize: vertical;
-        }
-        .remove-activity-btn {
-            flex-shrink: 0;
-            width: 34px;
-            height: 37px;
-            padding: 0;
-            font-size: 1em;
         }
         #addActivityForm {
             display: flex;
@@ -576,37 +678,57 @@
                 <ul id="sessionActivities">
                     <!-- Activities will be added dynamically here, see showSession() -->
                 </ul>
+                <p id="allDone" hidden>That was everything!</p>
                 <form id="addActivityForm" onsubmit="event.preventDefault(); addSessionActivity()">
                     <input type="text" id="newActivity" list="activityNames" maxlength="60" autocomplete="off" placeholder="Add an activity" aria-label="Add an activity">
                     <button class="outlined-btn">Add</button>
                 </form>
                 <label id="sessionNotesLabel" for="sessionNotes">Notes for the whole session</label>
                 <textarea id="sessionNotes" placeholder="How did it go?" oninput="currentSession.notes = this.value; saveCurrentSession()"></textarea>
-                <p id="sessionError" class="error-text" role="alert" hidden>Please enter the minutes for at least one activity.</p>
+                <p id="sessionError" class="error-text" role="alert" hidden>There is nothing to save yet. Please practice for at least a minute, or enter the time.</p>
                 <div class="editor-buttons">
                     <button id="finishSessionBtn" class="solid-btn" onclick="finishSession()">Finish session</button>
                     <button id="discardSessionBtn" class="outlined-btn delete-btn" onclick="discardSession()">Discard</button>
                 </div>
             </div>
 
-            <!-- an activity in the session above. Copied and filled in for each activity by createSessionActivity(). -->
-            <template id="sessionActivityTemplate">
+            <!-- an activity in the session above that isn't open. Copied and filled in by createSessionRow(). -->
+            <template id="sessionRowTemplate">
                 <li class="session-activity">
-                    <div class="session-row">
-                        <button class="session-toggle">
-                            <span class="session-text">
-                                <span class="session-name"></span>
-                                <span class="session-preview"></span>
-                            </span>
-                        </button>
-                        <input type="number" class="activity-minutes" min="0" max="600" inputmode="numeric">
-                        <span class="session-planned"></span>
-                        <button class="remove-activity-btn outlined-btn delete-btn">✕</button>
+                    <button class="session-row">
+                        <span class="session-mark"></span>
+                        <span class="session-text">
+                            <span class="session-name"></span>
+                            <span class="session-preview"></span>
+                        </span>
+                        <span class="session-time"></span>
+                    </button>
+                    <button class="undo-btn link-btn">Undo</button>
+                </li>
+            </template>
+
+            <!-- the activity in the session above that is open. Copied and filled in by createSessionStep(), and everything
+                 that depends on the time by showStepTime(). -->
+            <template id="sessionStepTemplate">
+                <li class="session-step">
+                    <div class="step-top">
+                        <h3 class="session-name"></h3>
+                        <button class="edit-time-btn link-btn"></button>
                     </div>
-                    <div class="session-details">
-                        <p class="last-time"></p>
-                        <textarea placeholder="What did you work on?"></textarea>
+                    <div class="step-clock">
+                        <span class="step-time"></span>
+                        <input type="number" class="activity-minutes" min="0" max="600" inputmode="numeric" aria-label="Minutes practiced">
+                        <span class="step-planned"></span>
                     </div>
+                    <div class="step-progress"><div></div></div>
+                    <div class="step-buttons">
+                        <button class="timer-btn"></button>
+                        <button class="done-btn"></button>
+                        <button class="skip-btn outlined-btn">Skip</button>
+                        <button class="remove-btn outlined-btn delete-btn">Remove</button>
+                    </div>
+                    <p class="last-time"></p>
+                    <textarea placeholder="What did you work on?"></textarea>
                 </li>
             </template>
 
@@ -642,6 +764,9 @@
     <!-- short message shown by showToast(). role="status" lets screen readers announce it. -->
     <div id="toast" role="status" hidden></div>
 
+    <!-- rings when the planned time of an activity is reached, see showTime() -->
+    <audio id="bellSound" src="media/bell-notification-933.wav" preload="auto"></audio>
+
     <script>
         // ── Saved data ──────────────────────────────────────────────────────
         // Everything is saved in localStorage as JSON. All names start with "practiceLog.", as the other apps on
@@ -654,7 +779,9 @@
         // The start and end are texts like "2026-12-25T16:30:00.000Z". plannedMinutes is 0 for activities that weren't in the
         // routine, and seconds is the time practiced, which is 0 for skipped activities.
         const SESSIONS_KEY = 'practiceLog.sessions';
-        const CURRENT_SESSION_KEY = 'practiceLog.currentSession'; // the session in progress, like one in the list but without an end
+        // The session in progress: like one in the list, but without an end. Its activities can also have a status, which is
+        // 'done' or 'skipped', and the one whose timer is running has a timerStart, which is a text like the start.
+        const CURRENT_SESSION_KEY = 'practiceLog.currentSession';
 
         // Returns what is saved under a key, or the default if there is nothing yet. If isValid() doesn't recognize what is
         // saved, that is kept under another name instead of being overwritten the next time something is saved.
@@ -714,9 +841,12 @@
                 sessions = loadSessions();
             } else if (event.key === CURRENT_SESSION_KEY) {
                 currentSession = loadCurrentSession();
+                continueSession();
                 // a routine that is being edited stays open, and the session is shown after that
                 if (document.getElementById('routineEditor').hidden) {
                     showPracticeStart();
+                } else if (currentSession) {
+                    showSession(); // not visible yet
                 }
             }
         });
@@ -1190,15 +1320,32 @@
 
         let sessions = loadSessions();
         let currentSession = loadCurrentSession(); // null if there is none
-        let openedActivity = null; // the activity in the current session whose details are shown, or null
+        let openedActivity = null; // the activity in the current session that is shown as a card, or null
+        let isEditingTime = false; // whether that card has a text box for the minutes, instead of the clock
+        let isBellDue = false; // whether the bell still has to ring for the running timer
+        let wakeLock = null; // keeps the screen on while a timer is running
+        const sessionItems = new Map(); // the list item on the page for each activity in the current session
+
+        continueSession();
         showPracticeStart();
+        setInterval(showTime, 250);
+        document.addEventListener('visibilitychange', () => {
+            showTime(); // right away, as browsers slow down the line above while the page is in the background
+            updateWakeLock();
+        });
+        // iPhones only let a page play a sound later on if it was loaded during a click
+        document.addEventListener('click', () => document.getElementById('bellSound').load(), { once: true });
 
         function loadSessions() {
             return loadList(SESSIONS_KEY, 'sessions', session => isSession(session) && isDateText(session.end), []);
         }
 
         function loadCurrentSession() {
-            return loadSaved(CURRENT_SESSION_KEY, value => value === null || isSession(value), null);
+            const isValid = session => isSession(session) &&
+                session.activities.every(({ status, timerStart }) => [undefined, 'done', 'skipped'].includes(status) &&
+                    (timerStart === undefined || isDateText(timerStart))) &&
+                session.activities.filter(({ timerStart }) => timerStart).length <= 1;
+            return loadSaved(CURRENT_SESSION_KEY, value => value === null || isValid(value), null);
         }
 
         function isSession(value) {
@@ -1231,23 +1378,57 @@
                 notes: '',
                 activities: activities.map(({ name, minutes }) => ({ name, plannedMinutes: minutes, seconds: 0, notes: '' }))
             };
-            openedActivity = null;
+            continueSession();
             document.getElementById('newActivity').value = ''; // may be left from the previous session
             saveCurrentSession();
             showPracticeStart();
         }
 
-        // fills in the current session
-        function showSession() {
-            document.getElementById('sessionActivities').replaceChildren(...currentSession.activities.map(createSessionActivity));
-            document.getElementById('sessionNotes').value = currentSession.notes;
-            document.getElementById('sessionError').hidden = true;
-            showSessionInfo();
+        // Called when there is another current session, or none: opens the activity that the user was working on. A timer that
+        // was running still is, as phones often close a page that is in the background.
+        function continueSession() {
+            const running = findRunningActivity();
+            openedActivity = running ?? currentSession?.activities.find(({ status }) => !status) ?? null;
+            isEditingTime = false;
+            isBellDue = isBeforePlannedTime(running);
+            updateWakeLock();
         }
 
-        // the total time practiced in a session, in whole minutes
-        function getSessionMinutes(session) {
-            return Math.round(session.activities.reduce((sum, { seconds }) => sum + seconds, 0) / 60);
+        // fills in the current session
+        function showSession() {
+            sessionItems.clear();
+            currentSession.activities.forEach(activity => {
+                sessionItems.set(activity, activity === openedActivity ? createSessionStep(activity) : createSessionRow(activity));
+            });
+            document.getElementById('sessionActivities').replaceChildren(...sessionItems.values());
+            document.getElementById('sessionNotes').value = currentSession.notes;
+            document.getElementById('sessionError').hidden = true;
+
+            // when there is nothing left to do, finishing the session is the next step
+            const isAllDone = currentSession.activities.length > 0 && currentSession.activities.every(({ status }) => status);
+            const hasRoutine = currentSession.activities.some(({ plannedMinutes }) => plannedMinutes > 0);
+            document.getElementById('allDone').hidden = !isAllDone || !hasRoutine;
+            setSolid(document.getElementById('finishSessionBtn'), isAllDone);
+            showTime();
+        }
+
+        // makes a button green, or gives it only a line around it
+        function setSolid(button, isSolid) {
+            button.classList.toggle('solid-btn', isSolid);
+            button.classList.toggle('outlined-btn', !isSolid);
+        }
+
+        // The time practiced for an activity in the current session. For a running timer, this is worked out from when it was
+        // started, as browsers slow down or stop pages in the background.
+        function getSeconds({ seconds, timerStart }) {
+            const timerSeconds = timerStart ? Math.floor((Date.now() - Date.parse(timerStart)) / 1000) : 0;
+            return Math.min(seconds + Math.max(timerSeconds, 0), MAX_SECONDS); // below 0 if the computer's clock was changed
+        }
+
+        // the total time practiced in a session, in whole minutes. Skipped activities don't count, even if they have a time.
+        function getSessionMinutes({ activities }) {
+            return Math.round(activities.filter(({ status }) => status !== 'skipped')
+                .reduce((sum, activity) => sum + getSeconds(activity), 0) / 60);
         }
 
         function formatDay(date) {
@@ -1264,46 +1445,115 @@
                 `Started ${day}at ${time} · ${formatMinutes(getSessionMinutes(currentSession))} practiced`;
         }
 
-        // creates the list item for an activity in the current session
-        function createSessionActivity(activity) {
-            const item = document.getElementById('sessionActivityTemplate').content.firstElementChild.cloneNode(true);
-            const isOpen = activity === openedActivity;
+        // called a few times per second: shows the time of the running timer, and rings the bell when it's time for that
+        function showTime() {
+            if (!currentSession) {
+                return;
+            }
+            showSessionInfo();
+            if (openedActivity) {
+                showStepTime();
+            }
+            const running = findRunningActivity();
+            if (running && running !== openedActivity) {
+                sessionItems.get(running).querySelector('.session-time').textContent = getRowTime(running);
+            }
+            if (isBellDue && !isBeforePlannedTime(running)) {
+                isBellDue = false;
+                // the browser may not allow it, e.g. if the page was just opened and nothing was clicked yet
+                document.getElementById('bellSound').play().catch(() => {});
+            }
+        }
 
-            // the row that is always shown: the name, the minutes practiced, the planned minutes, and a remove button
+        // creates the list item for an activity in the current session that isn't open
+        function createSessionRow(activity) {
+            const item = document.getElementById('sessionRowTemplate').content.firstElementChild.cloneNode(true);
+            const isDone = activity.status === 'done';
+            const isSkipped = activity.status === 'skipped';
+            const isRunning = activity === findRunningActivity();
+            item.classList.toggle('done', isDone);
+            item.classList.toggle('skipped', isSkipped);
+            item.classList.toggle('running', isRunning);
+            item.querySelector('.session-mark').textContent = isRunning ? '▶' : isDone ? '✓' : '';
             item.querySelector('.session-name').textContent = activity.name;
             const preview = item.querySelector('.session-preview');
             preview.textContent = activity.notes;
-            preview.hidden = isOpen || !activity.notes.trim();
-            const toggle = item.querySelector('.session-toggle');
-            toggle.setAttribute('aria-expanded', isOpen);
-            toggle.onclick = () => {
-                openedActivity = isOpen ? null : activity;
-                showSession();
-                // the button was replaced, so give the new one the keyboard focus
-                document.querySelectorAll('.session-toggle')[currentSession.activities.indexOf(activity)].focus();
-            };
+            preview.hidden = isSkipped || !activity.notes.trim();
+            item.querySelector('.session-time').textContent = getRowTime(activity);
+            const rowButton = item.querySelector('.session-row');
+            rowButton.disabled = isSkipped; // it has an Undo button instead
+            rowButton.onclick = () => openActivity(activity);
+            const undoButton = item.querySelector('.undo-btn');
+            undoButton.hidden = !isSkipped;
+            undoButton.setAttribute('aria-label', `Undo skipping ${activity.name}`);
+            undoButton.onclick = () => undoSkip(activity);
+            return item;
+        }
+
+        // e.g. "10 min" if it's done or not started yet, or "4:15 / 10 min" in between
+        function getRowTime(activity) {
+            const seconds = getSeconds(activity);
+            const planned = activity.plannedMinutes ? `${activity.plannedMinutes} min` : '';
+            if (activity.status === 'skipped') {
+                return 'skipped';
+            } else if (activity.status === 'done') {
+                return seconds < 30 ? '< 1 min' : `${Math.round(seconds / 60)} min`;
+            } else if (seconds === 0 && !activity.timerStart) {
+                return planned;
+            }
+            return planned ? `${formatClock(seconds)} / ${planned}` : formatClock(seconds);
+        }
+
+        // e.g. "4:05"
+        function formatClock(seconds) {
+            return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        }
+
+        // creates the card for the activity in the current session that is open
+        function createSessionStep(activity) {
+            const item = document.getElementById('sessionStepTemplate').content.firstElementChild.cloneNode(true);
+            item.querySelector('.session-name').textContent = activity.name;
+            item.querySelector('.step-time').hidden = isEditingTime;
+            item.querySelector('.step-progress').hidden = activity.plannedMinutes === 0;
+            const planned = activity.plannedMinutes ? `/ ${activity.plannedMinutes} min` : '';
+            item.querySelector('.step-planned').textContent = isEditingTime ? planned || 'min' : planned;
+
+            const editTimeButton = item.querySelector('.edit-time-btn');
+            editTimeButton.textContent = isEditingTime ? 'OK' : 'Edit time';
+            editTimeButton.onclick = () => toggleEditingTime(activity);
             const minutesInput = item.querySelector('.activity-minutes');
+            minutesInput.hidden = !isEditingTime;
             const showMinutes = () => minutesInput.value = Math.round(activity.seconds / 60) || ''; // empty instead of 0
             showMinutes();
-            minutesInput.setAttribute('aria-label', `Minutes practiced: ${activity.name}`);
             minutesInput.oninput = () => {
                 const minutes = Math.round(Number(minutesInput.value));
                 activity.seconds = Math.min(Math.max(minutes, 0), MAX_ACTIVITY_MINUTES) * 60;
-                document.getElementById('sessionError').hidden = true;
+                if (activity.seconds === 0) {
+                    delete activity.status; // it can't be done any more
+                }
                 saveCurrentSession();
-                showSessionInfo();
+                showTime();
             };
             minutesInput.onchange = showMinutes; // shows the number that was saved, if the typed one wasn't allowed
-            item.querySelector('.session-planned').textContent = activity.plannedMinutes ? `/ ${activity.plannedMinutes} min` : 'min';
-            const removeButton = item.querySelector('.remove-activity-btn');
-            removeButton.title = `Remove ${activity.name}`;
-            removeButton.setAttribute('aria-label', removeButton.title);
+            minutesInput.onkeydown = event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault(); // otherwise it also clicks the button that gets the focus
+                    toggleEditingTime(activity);
+                }
+            };
+
+            item.querySelector('.timer-btn').onclick = () => toggleTimer(activity);
+            item.querySelector('.done-btn').onclick = () => finishActivity(activity);
+            // an activity that isn't in the routine was added by the user, so it can be removed instead of skipped
+            const skipButton = item.querySelector('.skip-btn');
+            skipButton.hidden = activity.plannedMinutes === 0;
+            skipButton.onclick = () => skipActivity(activity);
+            const removeButton = item.querySelector('.remove-btn');
+            removeButton.hidden = activity.plannedMinutes > 0;
             removeButton.onclick = () => removeSessionActivity(activity);
 
-            // the details, which are only shown after clicking the name
-            item.querySelector('.session-details').hidden = !isOpen;
             const lastTime = item.querySelector('.last-time');
-            const lastNotes = isOpen ? findLastNotes(activity.name) : null;
+            const lastNotes = findLastNotes(activity.name);
             lastTime.hidden = !lastNotes;
             if (lastNotes) {
                 lastTime.textContent = `Last time (${formatDay(new Date(lastNotes.start))}): ${lastNotes.notes}`;
@@ -1316,6 +1566,204 @@
                 saveCurrentSession();
             };
             return item;
+        }
+
+        // Shows the time in the card of the open activity, and the buttons that fit it. The card isn't created again for that,
+        // as the user may be typing notes in it.
+        function showStepTime() {
+            const item = sessionItems.get(openedActivity);
+            const { plannedMinutes, timerStart } = openedActivity;
+            const seconds = getSeconds(openedActivity);
+            const hasTime = seconds > 0 || Boolean(timerStart);
+            item.querySelector('.step-time').textContent = formatClock(seconds);
+            item.querySelector('.step-clock').classList.toggle('reached', plannedMinutes > 0 && seconds >= plannedMinutes * 60);
+            item.querySelector('.step-progress div').style.width = `${Math.min(seconds / (plannedMinutes * 60), 1) * 100}%`;
+
+            const timerButton = item.querySelector('.timer-btn');
+            timerButton.textContent = timerStart ? 'Pause' : hasTime ? 'Resume' : 'Start timer';
+            setSolid(timerButton, !hasTime);
+            const doneButton = item.querySelector('.done-btn');
+            doneButton.textContent = hasTime ? 'Done' : `Did ${plannedMinutes} min`;
+            doneButton.hidden = !hasTime && plannedMinutes === 0;
+            setSolid(doneButton, hasTime);
+        }
+
+        // Opens an activity instead of the one that is open now, or none (null). It opens and closes gradually, so that it's
+        // clear that this is another activity, also when it opens by itself because the one before it is done.
+        function openActivity(activity) {
+            const closedActivity = openedActivity;
+            const openedHeight = sessionItems.get(activity)?.offsetHeight;
+            const closedHeight = sessionItems.get(closedActivity)?.offsetHeight;
+            openedActivity = activity;
+            isEditingTime = false;
+            showSession();
+
+            // the button that was clicked is gone, so move the keyboard focus to the next one to click
+            const nextButton = sessionItems.get(activity)?.querySelector('.step-buttons .solid-btn') ?? document.getElementById('finishSessionBtn');
+            nextButton.focus({ preventScroll: true });
+            animateHeight(sessionItems.get(closedActivity), closedHeight);
+            animateHeight(sessionItems.get(activity), openedHeight)?.finished
+                .then(() => sessionItems.get(activity)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+        }
+
+        // Lets an item in the list grow or shrink to its new height. Returns the animation, or undefined if there is no such item.
+        function animateHeight(item, oldHeight) {
+            const isMotionReduced = matchMedia('(prefers-reduced-motion: reduce)').matches; // a setting of the user's device
+            return item?.animate({
+                height: [`${oldHeight ?? 0}px`, `${item.offsetHeight}px`],
+                overflow: ['hidden', 'hidden'],
+                alignItems: ['flex-start', 'flex-start'] // the name stays at the top, where it is in the card too
+            }, { duration: isMotionReduced ? 0 : 450, easing: 'ease-in-out' });
+        }
+
+        // ── Timers ──────────────────────────────────────────────────────────
+        // Only one timer runs at a time. When it reaches the planned time, a bell rings and it keeps counting.
+
+        function findRunningActivity() {
+            return currentSession?.activities.find(({ timerStart }) => timerStart);
+        }
+
+        // whether an activity has a planned time that isn't reached yet
+        function isBeforePlannedTime(activity) {
+            return Boolean(activity) && getSeconds(activity) < activity.plannedMinutes * 60;
+        }
+
+        // starts the timer of an activity, and stops the one that was running
+        function startTimer(activity) {
+            stopTimer();
+            delete activity.status; // it may have been done already
+            activity.timerStart = new Date().toISOString();
+            isBellDue = isBeforePlannedTime(activity);
+            updateWakeLock();
+        }
+
+        // stops the running timer, if there is one, and keeps its time
+        function stopTimer() {
+            const running = findRunningActivity();
+            if (running) {
+                running.seconds = getSeconds(running);
+                delete running.timerStart;
+            }
+            isBellDue = false;
+            updateWakeLock();
+        }
+
+        // called by the Start timer, Pause and Resume button
+        function toggleTimer(activity) {
+            if (activity.timerStart) {
+                stopTimer();
+            } else {
+                startTimer(activity);
+            }
+            isEditingTime = false;
+            saveCurrentSession();
+            showSession();
+            sessionItems.get(activity).querySelector('.timer-btn').focus({ preventScroll: true });
+        }
+
+        // Called by the Edit time button, and by OK or Enter after that. This also stops the timer of this activity, as it
+        // would otherwise add to the time that the user types.
+        function toggleEditingTime(activity) {
+            isEditingTime = !isEditingTime;
+            if (activity.timerStart) {
+                stopTimer();
+            }
+            saveCurrentSession();
+            showSession();
+            const item = sessionItems.get(activity);
+            if (isEditingTime) {
+                const minutesInput = item.querySelector('.activity-minutes');
+                minutesInput.focus();
+                minutesInput.select();
+            } else {
+                item.querySelector('.edit-time-btn').focus({ preventScroll: true });
+            }
+        }
+
+        // Keeps a phone's screen on while a timer is running. Called whenever one starts or stops, and when the user leaves
+        // the page or comes back to it, as the browser drops the wake lock when they leave.
+        async function updateWakeLock() {
+            if (!findRunningActivity()) {
+                wakeLock?.release();
+                wakeLock = null;
+                return;
+            }
+            if (wakeLock || !navigator.wakeLock || document.visibilityState !== 'visible') {
+                return;
+            }
+
+            let newLock;
+            try {
+                newLock = await navigator.wakeLock.request('screen');
+            } catch {
+                return; // e.g. when the battery is low: everything still works, but the screen may turn off
+            }
+            // while we were waiting, the timer may have been stopped, or another call may have been quicker
+            if (wakeLock || !findRunningActivity()) {
+                newLock.release();
+                return;
+            }
+            wakeLock = newLock;
+            wakeLock.addEventListener('release', () => {
+                if (wakeLock === newLock) {
+                    wakeLock = null;
+                }
+            });
+        }
+
+        // ── Going from step to step ─────────────────────────────────────────
+
+        // called by the Done button, which is e.g. "Did 10 min" as long as there is no time, for users who don't use the timers
+        function finishActivity(activity) {
+            if (activity.seconds === 0 && !activity.timerStart) {
+                activity.seconds = activity.plannedMinutes * 60;
+            }
+            activity.status = 'done';
+            goOnAfter(activity);
+            sessionItems.get(activity).animate({ backgroundColor: ['#c8e6c9', '#c8e6c9', 'white'] }, 1500);
+        }
+
+        // Called by the Skip button. It never asks anything, as Undo brings back the time and the notes.
+        function skipActivity(activity) {
+            activity.status = 'skipped';
+            goOnAfter(activity);
+        }
+
+        // called by the Undo button of a skipped activity
+        function undoSkip(activity) {
+            delete activity.status;
+            saveCurrentSession();
+            openActivity(activity);
+        }
+
+        // Called by the Remove button of an activity that isn't in the routine. Only asks if there is something to lose.
+        function removeSessionActivity(activity) {
+            if ((getSeconds(activity) > 0 || activity.notes.trim()) &&
+                !confirm(`Are you sure you want to remove "${activity.name}" from this session, with its time and notes?`)) {
+                return;
+            }
+            goOnAfter(activity, true);
+        }
+
+        // Opens the next activity that still has to be done. If the timer was running, it goes on with that one, so that the
+        // user can keep playing. If the timer of another activity is running, that is the one to go back to.
+        function goOnAfter(activity, isRemoved = false) {
+            const isTimerOn = Boolean(activity.timerStart);
+            if (isTimerOn) {
+                stopTimer();
+            }
+            const { activities } = currentSession;
+            const index = activities.indexOf(activity);
+            const others = [...activities.slice(index + 1), ...activities.slice(0, index)];
+            const next = findRunningActivity() ?? others.find(({ status }) => !status) ?? null;
+            if (isRemoved) {
+                activities.splice(index, 1);
+            }
+            if (isTimerOn && next) {
+                startTimer(next);
+            }
+            saveCurrentSession();
+            openActivity(next);
         }
 
         // finds the newest notes for an activity in the finished sessions, or null if there are none
@@ -1338,24 +1786,15 @@
                 return;
             }
             input.value = '';
-            openedActivity = { name, plannedMinutes: 0, seconds: 0, notes: '' };
-            currentSession.activities.push(openedActivity);
+            const activity = { name, plannedMinutes: 0, seconds: 0, notes: '' };
+            currentSession.activities.push(activity);
             saveCurrentSession();
             addActivitySuggestion(name);
-            showSession();
-        }
-
-        // called by the ✕ buttons. Only asks if there is something to lose.
-        function removeSessionActivity(activity) {
-            if ((activity.seconds > 0 || activity.notes.trim()) &&
-                !confirm(`Are you sure you want to remove "${activity.name}" from this session, with its time and notes?`)) {
-                return;
+            if (openedActivity) {
+                showSession(); // the user may be in the middle of that one
+            } else {
+                openActivity(activity);
             }
-            currentSession.activities = currentSession.activities.filter(other => other !== activity);
-            saveCurrentSession();
-            showSession();
-            // the button is gone, so move the keyboard focus, but without scrolling, as the user may want to remove more
-            document.getElementById('sessionHeading').focus({ preventScroll: true });
         }
 
         // called by the Finish button: moves the current session to the finished ones
@@ -1368,7 +1807,13 @@
             // Load the sessions again first, in case this browser tab was asleep while another one saved something.
             // Without the current one, in case that is where it was finished.
             sessions = loadSessions().filter(({ id }) => id !== currentSession.id);
-            sessions.push({ ...currentSession, end: new Date().toISOString() });
+            const activities = currentSession.activities.map(activity => ({
+                name: activity.name,
+                plannedMinutes: activity.plannedMinutes,
+                seconds: activity.status === 'skipped' ? 0 : getSeconds(activity),
+                notes: activity.notes
+            }));
+            sessions.push({ ...currentSession, end: new Date().toISOString(), activities });
             if (!saveSessions()) {
                 sessions.pop(); // it's still the current session, so nothing is lost
                 return;
@@ -1380,7 +1825,7 @@
         // called by the Discard button. Only asks if there is something to lose.
         function discardSession() {
             const hasContent = currentSession.notes.trim() ||
-                currentSession.activities.some(({ seconds, notes }) => seconds > 0 || notes.trim());
+                currentSession.activities.some(activity => getSeconds(activity) > 0 || activity.notes.trim());
             if (!hasContent || confirm('Are you sure you want to discard this session? This cannot be undone.')) {
                 closeSession();
             }
@@ -1389,7 +1834,7 @@
         // after finishing or discarding the current session: goes back to the list of routines
         function closeSession() {
             currentSession = null;
-            openedActivity = null;
+            continueSession();
             saveCurrentSession();
             showPracticeStart();
         }

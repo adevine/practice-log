@@ -1,4 +1,4 @@
-// Starting, filling in, finishing and discarding a session, and how it's saved
+// Going through a session step by step, finishing and discarding it, and how it's saved. The timers are in timers.test.mjs.
 
 import { test } from 'node:test';
 import { openBrowser } from './helpers.mjs';
@@ -19,6 +19,15 @@ const inActivity = (number, selector) => `#sessionActivities > li:nth-child(${nu
 const getSaved = (page, key) => page.run(key => JSON.parse(localStorage.getItem('practiceLog.' + key)), key);
 const getSavedList = async (page, key) => (await getSaved(page, key))[key];
 const isInSession = async page => [await page.isShown('#sessionView'), await page.isShown('#routinesView')].join() === 'true,false';
+const getRows = page => page.run(() => [...document.querySelectorAll('#sessionActivities > li')].map(item =>
+    item.matches('.session-step') ? `[${item.querySelector('.session-name').textContent}]` : item.innerText.replace(/\s+/g, ' ').trim()));
+const getButtons = page => page.run(() => [...document.querySelectorAll('.step-buttons button')].filter(button => !button.hidden)
+    .map(button => button.textContent + (button.classList.contains('solid-btn') ? '*' : '')));
+const enterMinutes = async (page, minutes) => {
+    await page.click('.edit-time-btn');
+    await page.type('.session-step .activity-minutes', minutes);
+    await page.click('.edit-time-btn');
+};
 const getShownNames = page => page.run(() => [...document.querySelectorAll('.session-name')].map(({ textContent }) => textContent));
 const getValue = (page, selector) => page.run(selector => document.querySelector(selector).value, selector);
 
@@ -27,25 +36,24 @@ test('a session with a routine', async t => {
     await open(page);
     await page.click(START_BUTTON);
     await page.checkEqual('it replaces the list of routines', await isInSession(page), true);
-    await page.checkEqual('it has the activities of the routine', await page.run(() => [...document.querySelectorAll('.session-row')]
-        .map(row => row.innerText.replace(/\s+/g, ' ').trim())), ['Scales / 5 min ✕', 'Etudes / 10 min ✕']);
+    await page.checkEqual('it has the activities of the routine, and the first one is open', await getRows(page), ['[Scales]', 'Etudes 10 min']);
+    await page.checkEqual('with the planned time', [await page.text('.step-time'), await page.text('.step-planned')], ['0:00', '/ 5 min']);
     await page.check('it shows when it started', /^Started at .+ · 0 min practiced$/.test(await page.text('#sessionInfo')), await page.text('#sessionInfo'));
 
     await page.click('#finishSessionBtn');
     await page.checkEqual('it can\'t be finished without minutes', [await page.isShown('#sessionError'), await isInSession(page)], [true, true]);
 
-    await page.type(inActivity(1, '.activity-minutes'), '7');
+    await enterMinutes(page, '7');
     await page.checkEqual('typing minutes updates the total', (await page.text('#sessionInfo')).split(' · ')[1], '7 min practiced');
     await page.checkEqual('and hides the message', await page.isShown('#sessionError'), false);
-    await page.click(inActivity(1, '.session-toggle'));
-    await page.type(inActivity(1, 'textarea'), 'G major\nSlowly');
+    await page.type('.session-step textarea', 'G major\nSlowly');
     await page.type('#sessionNotes', 'Out of tune today');
 
     // as if the browser was closed in between
     await page.reload();
     await page.checkEqual('it\'s still there after a reload', await isInSession(page), true);
-    await page.checkEqual('with everything that was typed', [await getValue(page, inActivity(1, '.activity-minutes')),
-        await getValue(page, inActivity(1, 'textarea')), await getValue(page, '#sessionNotes')], ['7', 'G major\nSlowly', 'Out of tune today']);
+    await page.checkEqual('with everything that was typed', [await page.text('.step-time'),
+        await getValue(page, '.session-step textarea'), await getValue(page, '#sessionNotes')], ['7:00', 'G major\nSlowly', 'Out of tune today']);
 
     await page.click('#finishSessionBtn');
     await page.checkEqual('Finish goes back to the routines', await isInSession(page), false);
@@ -63,16 +71,68 @@ test('a session with a routine', async t => {
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
-test('minutes', async t => {
+test('going from step to step', async t => {
+    const page = await openBrowser(t);
+    await open(page, { routines: [{ ...ROUTINE, activities: [...ROUTINE.activities, { name: 'Songs', minutes: 20 }] }] });
+    await page.click(START_BUTTON);
+    await page.checkEqual('the buttons at the start', await getButtons(page), ['Start timer*', 'Did 5 min', 'Skip']);
+    await page.click('.done-btn');
+    await page.checkEqual('"Did 5 min" enters the planned time and opens the next one', await getRows(page), ['✓ Scales 5 min', '[Etudes]', 'Songs 20 min']);
+    await page.checkEqual('the next button to click has the focus', await page.run(() => document.activeElement.textContent), 'Start timer');
+    await page.checkEqual('no timer was started', (await getSaved(page, 'currentSession')).activities.some(({ timerStart }) => timerStart), false);
+
+    await enterMinutes(page, '4');
+    await page.checkEqual('the buttons once there is a time', await getButtons(page), ['Resume', 'Done*', 'Skip']);
+    await page.click('.skip-btn');
+    await page.checkEqual('Skip opens the next one without a question', [await getRows(page), page.dialogs], [['✓ Scales 5 min', 'Etudes skipped Undo', '[Songs]'], []]);
+    await page.checkEqual('a skipped activity doesn\'t count', (await page.text('#sessionInfo')).split(' · ')[1], '5 min practiced');
+    await page.checkEqual('the session isn\'t done yet', [await page.isShown('#allDone'), await page.run(() => finishSessionBtn.className)], [false, 'outlined-btn']);
+
+    await page.click('.done-btn');
+    await page.checkEqual('after the last one', [await getRows(page), await page.isShown('#allDone'), await page.run(() => finishSessionBtn.className)],
+        [['✓ Scales 5 min', 'Etudes skipped Undo', '✓ Songs 20 min'], true, 'solid-btn']);
+    await page.reload();
+    await page.checkEqual('it\'s the same after a reload', await getRows(page), ['✓ Scales 5 min', 'Etudes skipped Undo', '✓ Songs 20 min']);
+
+    await page.click(inActivity(2, '.undo-btn'));
+    await page.checkEqual('Undo opens it again, with its time', [await getRows(page), await page.text('.step-time'), await page.isShown('#allDone')],
+        [['✓ Scales 5 min', '[Etudes]', '✓ Songs 20 min'], '4:00', false]);
+    await page.click(inActivity(1, '.session-row'));
+    await page.click(inActivity(3, '.session-row'));
+    await page.checkEqual('only looking at one that is done keeps it done', await getRows(page), ['✓ Scales 5 min', 'Etudes 4:00 / 10 min', '[Songs]']);
+    await page.click('.done-btn');
+    await page.checkEqual('after the last one, it goes back to one that isn\'t done', await getRows(page), ['✓ Scales 5 min', '[Etudes]', '✓ Songs 20 min']);
+    await page.click('.skip-btn');
+    await page.click('#finishSessionBtn');
+    await page.checkEqual('a skipped activity is saved without its time', (await getSavedList(page, 'sessions'))[0].activities,
+        [createActivity('Scales', 5, 5), createActivity('Etudes', 10), createActivity('Songs', 20, 20)]);
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
+test('editing the time', async t => {
     const page = await openBrowser(t);
     await open(page);
     await page.click(START_BUTTON);
     for (const [typed, shown] of [['601', '600'], ['-5', ''], ['2.6', '3'], ['0', ''], ['', ''], ['12', '12']]) {
-        await page.type(inActivity(1, '.activity-minutes'), typed);
+        await page.click('.edit-time-btn');
+        await page.type('.session-step .activity-minutes', typed);
         await page.click('#sessionHeading');
-        await page.checkEqual(`"${typed}" becomes "${shown}"`, [await getValue(page, inActivity(1, '.activity-minutes')),
+        await page.checkEqual(`"${typed}" becomes "${shown}"`, [await getValue(page, '.session-step .activity-minutes'),
             (await getSaved(page, 'currentSession')).activities[0].seconds], [shown, Number(shown) * 60]);
+        await page.click('.edit-time-btn');
     }
+    await page.click('.edit-time-btn');
+    await page.type('.session-step .activity-minutes', '8');
+    await page.pressEnter();
+    await page.checkEqual('Enter closes the text box', [await page.isShown('.session-step .activity-minutes'), await page.text('.step-time')], [false, '8:00']);
+    await page.click('.edit-time-btn');
+    await page.type('.session-step .activity-minutes', '9');
+    await page.click('.done-btn');
+    await page.checkEqual('Done works right after typing', await getRows(page), ['✓ Scales 9 min', '[Etudes]']);
+    await page.click(inActivity(1, '.session-row'));
+    await enterMinutes(page, '');
+    await page.click(inActivity(2, '.session-row'));
+    await page.checkEqual('without a time, it isn\'t done any more', await getRows(page), ['Scales 5 min', '[Etudes]']);
 });
 
 test('adding and removing activities', async t => {
@@ -86,36 +146,27 @@ test('adding and removing activities', async t => {
     await page.click('#addActivityForm button');
     await page.type('#newActivity', '  ');
     await page.pressEnter();
-    await page.checkEqual('activities can be added', await getShownNames(page), ['Vibrato', 'Etudes']);
-    await page.checkEqual('they have no planned time', await page.text(inActivity(1, '.session-planned')), 'min');
-    await page.checkEqual('the details of the last one are open', [await page.isShown(inActivity(1, '.session-details')),
-        await page.isShown(inActivity(2, '.session-details'))], [false, true]);
+    await page.checkEqual('activities can be added, and the first one stays open', await getRows(page), ['[Vibrato]', 'Etudes']);
+    await page.checkEqual('they have no planned time', [await page.text('.step-planned'), await page.isShown('.step-progress'), await getButtons(page)], ['', false, ['Start timer*', 'Remove']]);
     await page.checkEqual('new names are suggested from now on', (await getSavedList(page, 'activitySuggestions')).at(-1), { name: 'Vibrato' });
 
-    await page.click(inActivity(2, '.remove-activity-btn'));
-    await page.checkEqual('an empty one is removed without a question', [await getShownNames(page), page.dialogs], [['Vibrato'], []]);
-    await page.type(inActivity(1, '.activity-minutes'), '5');
+    await page.click('.remove-btn');
+    await page.checkEqual('an empty one is removed without a question', [await getRows(page), page.dialogs], [['[Etudes]'], []]);
+    await enterMinutes(page, '5');
     page.acceptDialogs = false;
-    await page.click(inActivity(1, '.remove-activity-btn'));
-    await page.checkEqual('otherwise it asks first', [await getShownNames(page), page.dialogs],
-        [['Vibrato'], ['Are you sure you want to remove "Vibrato" from this session, with its time and notes?']]);
+    await page.click('.remove-btn');
+    await page.checkEqual('otherwise it asks first', [await getRows(page), page.dialogs],
+        [['[Etudes]'], ['Are you sure you want to remove "Etudes" from this session, with its time and notes?']]);
     page.acceptDialogs = true;
-    await page.click(inActivity(1, '.remove-activity-btn'));
-    await page.checkEqual('and then removes it', (await getSaved(page, 'currentSession')).activities, []);
+    await page.click('.done-btn');
+    await page.checkEqual('there is no "That was everything" without a routine', await page.isShown('#allDone'), false);
+    await page.type('#newActivity', 'Songs');
+    await page.pressEnter();
+    await page.checkEqual('a new one opens if nothing else is open', await getRows(page), ['✓ Etudes 5 min', '[Songs]']);
+    await page.click(inActivity(1, '.session-row'));
+    await page.click('.remove-btn');
+    await page.checkEqual('after the question it\'s removed', (await getSaved(page, 'currentSession')).activities, [createActivity('Songs', 0)]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
-});
-
-test('removing several activities', async t => {
-    const page = await openBrowser(t);
-    await page.setSize(393, 400); // too small for the whole list, so the page has to scroll
-    await open(page, { currentSession: createSession('1', new Date().toISOString(), ['A', 'B', 'C', 'D', 'E', 'F'].map(name => createActivity(name, 5))) });
-    await page.click(inActivity(6, '.session-toggle'));
-    await page.click(inActivity(4, '.remove-activity-btn'));
-    const { y } = await page.run(() => ({ y: scrollY }));
-    await page.check('the page doesn\'t scroll back to the top', y > 0, y);
-    await page.click(inActivity(4, '.remove-activity-btn'));
-    await page.checkEqual('the right ones are removed', await getShownNames(page), ['A', 'B', 'C', 'F']);
-    await page.checkEqual('details of another activity stay open', await page.isShown(inActivity(4, '.session-details')), true);
 });
 
 test('the details of an activity', async t => {
@@ -128,19 +179,11 @@ test('the details of an activity', async t => {
         ]
     });
     await page.click(START_BUTTON);
-    await page.checkEqual('they are closed at first', await page.isShown(inActivity(1, '.session-details')), false);
-    await page.click(inActivity(1, '.session-toggle'));
-    await page.checkEqual('clicking the name opens them, with the newest notes from before', await page.text(inActivity(1, '.last-time')),
-        'Last time (Mar 5, 2025): Newest notes');
-    await page.checkEqual('the name keeps the focus', await page.run(() => document.activeElement.className), 'session-toggle');
-    await page.type(inActivity(1, 'textarea'), 'Today');
-    await page.checkEqual('there is no preview while open', await page.isShown(inActivity(1, '.session-preview')), false);
-    await page.click(inActivity(2, '.session-toggle'));
-    await page.checkEqual('only one is open', [await page.isShown(inActivity(1, '.session-details')), await page.isShown(inActivity(2, '.session-details'))], [false, true]);
-    await page.checkEqual('the closed one shows its notes', await page.text(inActivity(1, '.session-preview')), 'Today');
-    await page.checkEqual('nothing is shown if there are no notes from before', await page.isShown(inActivity(2, '.last-time')), false);
-    await page.click(inActivity(2, '.session-toggle'));
-    await page.checkEqual('clicking the name again closes them', await page.isShown(inActivity(2, '.session-details')), false);
+    await page.checkEqual('it shows the newest notes from before', await page.text('.last-time'), 'Last time (Mar 5, 2025): Newest notes');
+    await page.type('.session-step textarea', 'Today');
+    await page.click(inActivity(2, '.session-row'));
+    await page.checkEqual('clicking another one opens it instead', await getRows(page), ['Scales Today 5 min', '[Etudes]']);
+    await page.checkEqual('nothing is shown if there are no notes from before', await page.isShown('.last-time'), false);
 });
 
 test('discarding a session', async t => {
@@ -184,7 +227,8 @@ test('saved data', async t => {
 
     const withActivity = change => ({ ...good, activities: [{ ...good.activities[0], ...change }] });
     for (const unrecognized of [5, {}, { ...good, start: 'yesterday' }, { ...good, notes: null }, withActivity({ name: '' }),
-        withActivity({ seconds: '60' }), withActivity({ seconds: -1 }), withActivity({ plannedMinutes: 601 }), withActivity({ notes: 5 })]) {
+        withActivity({ seconds: '60' }), withActivity({ seconds: -1 }), withActivity({ plannedMinutes: 601 }), withActivity({ notes: 5 }),
+        withActivity({ status: 'other' }), withActivity({ timerStart: 5 }), { ...good, activities: [1, 2].map(() => ({ ...good.activities[0], timerStart: good.start })) }]) {
         await open(page, { currentSession: unrecognized, sessions: [{ ...good, end: 5 }] });
         await page.checkEqual(`${JSON.stringify(unrecognized)} isn't used, but kept`, [await isInSession(page), await getSaved(page, 'currentSession.unrecognized')], [false, unrecognized]);
     }
@@ -195,8 +239,9 @@ test('saved data', async t => {
         sessions: [createFinished('1', '2025-03-05T12:00:00.000Z', [createActivity(html, 5, 5, html)])],
         currentSession: createSession('2', '2025-03-05T12:00:00.000Z', [createActivity(html, 5, 5, html)], html)
     });
-    await page.click(inActivity(1, '.session-toggle'));
-    await page.checkEqual('HTML is shown as text', await page.run(() => [document.querySelectorAll('main img').length, window.isHacked ?? false]), [0, false]);
+    await page.checkEqual('HTML is shown as text in the card', await page.run(() => [document.querySelectorAll('main img').length, window.isHacked ?? false]), [0, false]);
+    await page.click('.done-btn');
+    await page.checkEqual('and in the list', await page.run(() => [document.querySelectorAll('main img').length, window.isHacked ?? false]), [0, false]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
@@ -204,7 +249,7 @@ test('when the browser\'s storage is full', async t => {
     const page = await openBrowser(t);
     await open(page);
     await page.click(START_BUTTON);
-    await page.type(inActivity(1, '.activity-minutes'), '5');
+    await enterMinutes(page, '5');
     await page.run(() => {
         window.originalSetItem = Storage.prototype.setItem;
         Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
@@ -247,7 +292,10 @@ test('a session on a phone', async t => {
     for (const width of [320, 393]) {
         await page.setSize(width, 700);
         await open(page, { currentSession: createSession('1', '2025-03-05T12:00:00.000Z', [createActivity('Scales', 600, 600, long + long), createActivity(long, 0)]) });
-        await page.click(inActivity(2, '.session-toggle'));
-        await page.checkEqual(`nothing is wider than a screen of ${width} pixels`, await page.run(() => Math.max(0, document.documentElement.scrollWidth - innerWidth)), 0);
+        const getOverflow = () => page.run(() => [document.documentElement.scrollWidth - innerWidth,
+            ...[...document.querySelectorAll('.step-buttons button')].map(button => button.scrollWidth - button.clientWidth)].filter(width => width > 0));
+        await page.checkEqual(`everything fits on a screen of ${width} pixels`, await getOverflow(), []);
+        await page.click(inActivity(2, '.session-row'));
+        await page.checkEqual('also with a long name', await getOverflow(), []);
     }
 });
