@@ -82,7 +82,7 @@ Things to watch out for:
 5. [x] Going through a session step by step, timers and the bell. Also a quick way to enter the planned time as the time practiced, for users who don't use the timers.
 6. [x] Logging an earlier session, changing the start and end of a session (the end is when Finish was clicked, which is wrong if the user forgot to), and a plain list of sessions in the Review tab to open and edit them
 7. [x] The rest of the Review tab: a week, month or year, with charts
-8. [ ] The instructions behind the `?` button
+8. [x] The instructions behind the `?` button
 
 After that, each with its own plan: export and import, the installable app, moving the finished sessions to IndexedDB, and Google Drive syncing.
 

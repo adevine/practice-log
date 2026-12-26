@@ -25,6 +25,14 @@ test('the instructions', async t => {
     await page.checkEqual('they are hidden at first', await page.isShown('#instructions'), false);
     await page.click('#helpBtn');
     await page.checkEqual('the ? button shows them', await page.isShown('#instructions'), true);
+    // everything in quotes is the name of a button, except for e.g. "Did 10 min", which depends on the planned time
+    const unknownNames = await page.run(() => {
+        const templates = [...document.querySelectorAll('template')].map(({ content }) => content);
+        const buttonNames = [document, ...templates].flatMap(root => [...root.querySelectorAll('button')]).map(({ textContent }) => textContent.trim());
+        return [...document.getElementById('instructions').textContent.matchAll(/"([^"]+)"/g)].map(([, name]) => name)
+            .filter(name => !buttonNames.includes(name) && !/^Did \d+ min$/.test(name));
+    });
+    await page.checkEqual('they use the names of the buttons', unknownNames, []);
     await page.click('#helpBtn');
     await page.checkEqual('and hides them again', await page.isShown('#instructions'), false);
 });

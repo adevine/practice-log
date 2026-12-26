@@ -714,6 +714,11 @@
         }
         .activity-total-text b {
             flex-shrink: 0;
+            margin-left: auto;
+        }
+        .activity-total-text::after {
+            content: '›'; /* shows that it can be clicked, like the sessions */
+            color: #666;
         }
         .activity-total-bar {
             display: block;
@@ -982,7 +987,12 @@
 
     <main class="container">
         <!-- instructions, hidden until the ? button in the header is clicked -->
-        <p id="instructions" class="instructions" hidden>TODO: instructions</p>
+        <p id="instructions" class="instructions" hidden>
+            Practice Log helps you plan and log your music practice sessions.<br/>
+            A <b>routine</b> is a list of activities to practice, with the minutes for each. Click "New routine" to make your own, or "Edit" to update an existing routine.<br/>
+            Click "Start" when you're ready to begin a practice <b>session</b>, and go through its activities one by one. Use the timer, or just click e.g. "Did 10 min", and click "Finish session" when you're done.<br/>
+            The Review tab shows your history of everything you have practiced.
+        </p>
 
         <!-- Practice tab: choosing a routine, and logging a session -->
         <section id="practiceSection">
