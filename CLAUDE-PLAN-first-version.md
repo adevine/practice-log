@@ -49,9 +49,10 @@ Practice tab:
 
 Review tab:
 
-- The sessions are listed by day, the newest first, with the total for each day. For now it lists all of them. The week, month and year of step 7 should limit that, as thousands of sessions would be slow to show.
-- One screen with Week, Month and Year. Month is a calendar shaded by minutes, and Week and Year are bar charts.
-- Below it are the total time, the days practiced, the average per practice day, the time per activity, and the sessions. Clicking a day shows only its sessions, and clicking an activity shows all of its notes.
+- One screen with Week, Month and Year. Month is a calendar shaded by minutes, and Week and Year are bar charts. It always opens with this week. `scratch/review-mockup.html` is the mockup for this.
+- At the top are the total time, the days practiced, and the average per practice day. Below the chart are the time per activity, and for a week also its sessions. A month or year doesn't list its sessions, as there would be too many: clicking a day shows only its sessions, and clicking a month opens it.
+- Clicking an activity shows everything only for that one: the numbers, the chart, and all of its notes. The chart then shows when it was practiced last.
+- A week starts on Monday, to keep the weekend together. The calendar of a month is different: it starts on the day that is usual in the user's region (`getFirstWeekday`), so that it looks like other calendars. The rest of the page is only in English, with US dates.
 - No streaks, as they punish days of rest.
 
 Left out on purpose:
@@ -80,7 +81,7 @@ Things to watch out for:
 4. [x] Sessions: the Start buttons for routines, starting without one, typing minutes and notes, adding and removing activities, finishing and discarding. Also renaming activities in sessions.
 5. [x] Going through a session step by step, timers and the bell. Also a quick way to enter the planned time as the time practiced, for users who don't use the timers.
 6. [x] Logging an earlier session, changing the start and end of a session (the end is when Finish was clicked, which is wrong if the user forgot to), and a plain list of sessions in the Review tab to open and edit them
-7. [ ] The rest of the Review tab
+7. [x] The rest of the Review tab: a week, month or year, with charts
 8. [ ] The instructions behind the `?` button
 
 After that, each with its own plan: export and import, the installable app, moving the finished sessions to IndexedDB, and Google Drive syncing.

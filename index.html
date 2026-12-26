@@ -512,6 +512,249 @@
             font-size: 1em;
         }
 
+        /* ── Review tab: a week, month or year ───────────────────────────── */
+        .periods {
+            display: flex;
+            border: 1px solid var(--dark-green);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .periods button {
+            flex: 1;
+            border-radius: 0;
+            background-color: white;
+            color: var(--dark-green);
+            font-size: 0.95em;
+        }
+        .periods button + button {
+            border-left: 1px solid var(--dark-green);
+        }
+        .periods button:hover {
+            background-color: #f1f8f1;
+        }
+        .periods button[aria-pressed="true"] {
+            background-color: var(--green);
+            color: white;
+            font-weight: bold;
+        }
+        .period-nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 14px 0 4px;
+        }
+        .period-nav h2 {
+            margin: 0;
+            font-size: 1.15em;
+        }
+        .period-nav button {
+            width: 44px;
+            height: 40px;
+            padding: 0;
+            font-size: 1.2em;
+        }
+        /* a button that removes a filter: the chosen activity or day */
+        .filter-btn {
+            max-width: 100%;
+            margin-top: 10px;
+            padding: 9px 14px;
+            border-radius: 18px;
+            background-color: #e8f5e9;
+            color: var(--dark-green);
+            font-size: 0.9em;
+            overflow-wrap: anywhere;
+        }
+        .filter-btn:hover {
+            background-color: #d5ecd7;
+        }
+        .review-numbers {
+            display: flex;
+            margin: 12px 0 16px;
+            color: #666;
+            font-size: 0.9em;
+            text-align: center;
+        }
+        .review-numbers div {
+            flex: 1;
+        }
+        .review-numbers b {
+            display: block;
+            margin-bottom: 2px;
+            color: #333;
+            font-size: 1.4em;
+        }
+        #chartCaption {
+            margin: 0 0 6px;
+            color: #666;
+            font-size: 0.8em;
+        }
+
+        /* the bar chart for a week or a year. Each bar is a button, together with the number above it and the label below it. */
+        .bar-chart {
+            display: flex;
+        }
+        .bar-btn {
+            flex: 1;
+            min-width: 0;
+            height: 170px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            padding: 0;
+            background: none;
+            color: inherit;
+            font-size: 0.8em;
+        }
+        .bar-btn:enabled:hover {
+            background-color: #f1f8f1;
+        }
+        .bar-btn:disabled {
+            cursor: default;
+        }
+        .bar {
+            width: 56%;
+            max-width: 30px;
+            margin-top: 4px;
+            border-radius: 4px 4px 0 0;
+            background-color: var(--green);
+        }
+        .bar-label {
+            width: 100%;
+            padding: 6px 0;
+            border-top: 1px solid #ccc;
+            color: #666;
+        }
+        .bar-btn.today .bar-label {
+            color: var(--dark-green);
+            font-weight: bold;
+        }
+        .bar-btn.selected .bar-label {
+            color: #333;
+            font-weight: bold;
+        }
+        .bar-chart:has(.selected) .bar-btn:not(.selected) .bar {
+            opacity: 0.35;
+        }
+
+        /* the calendar for a month. Days with more practice are darker. */
+        .calendar {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+        }
+        .calendar-weekday {
+            color: #666;
+            font-size: 0.75em;
+            text-align: center;
+        }
+        .calendar-day {
+            position: relative; /* for the number in its corner */
+            height: 46px;
+            padding: 13px 0 0;
+            background-color: #f3f3f3;
+            color: #333;
+            font-family: inherit;
+            font-size: 0.95em;
+            font-weight: bold;
+        }
+        .calendar-day:disabled {
+            color: #707070;
+            cursor: default;
+        }
+        .calendar-day.future {
+            background: none;
+        }
+        .calendar-date {
+            position: absolute;
+            top: 3px;
+            left: 5px;
+            font-size: 0.72em;
+            font-weight: normal;
+        }
+        .calendar-day.shade-1 { background-color: #e0f2e1; }
+        .calendar-day.shade-2 { background-color: #b3deb6; }
+        .calendar-day.shade-3 { background-color: #72c076; }
+        .calendar-day.shade-4 { background-color: var(--dark-green); color: white; }
+        .calendar-day.today {
+            outline: 2px solid var(--dark-green);
+            outline-offset: -2px;
+        }
+        .calendar-day.selected {
+            outline: 3px solid #333;
+            outline-offset: -1px;
+        }
+
+        /* the time per activity: each is a button with a bar below the text */
+        .review-heading {
+            margin: 26px 0 4px;
+            font-size: 1em;
+            overflow-wrap: anywhere;
+        }
+        .activity-total {
+            display: block;
+            width: 100%;
+            padding: 9px 0;
+            border-radius: 0;
+            background: none;
+            color: inherit;
+            font-family: inherit;
+            font-size: 1em;
+            text-align: left;
+        }
+        .activity-total:hover {
+            background-color: #f1f8f1;
+        }
+        .activity-total-text {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 5px;
+            overflow-wrap: anywhere;
+        }
+        .activity-total-text b {
+            flex-shrink: 0;
+        }
+        .activity-total-bar {
+            display: block;
+            height: 8px;
+            min-width: 3px;
+            border-radius: 0 4px 4px 0;
+            background-color: var(--green);
+        }
+        .review-hint {
+            margin: 24px 0 6px;
+            color: #666;
+            font-size: 0.9em;
+            text-align: center;
+        }
+
+        /* the notes for the chosen activity */
+        .review-note {
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+            overflow-wrap: anywhere;
+        }
+        .review-note-info {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            color: #666;
+            font-size: 0.9em;
+        }
+        .review-note-info span:last-child {
+            flex-shrink: 0;
+        }
+        .review-note p {
+            margin: 3px 0 0;
+            line-height: 1.4;
+            white-space: pre-line; /* shows the line breaks */
+        }
+        #moreNotesBtn {
+            display: block;
+            margin: 14px auto 0;
+        }
+
         /* ── Review tab: the list of sessions ────────────────────────────── */
         .day-heading {
             display: flex;
@@ -876,13 +1119,36 @@
 
         <!-- Review tab: looking back at logged sessions -->
         <section id="reviewSection" hidden>
-            <!-- what the tab starts with: the list of sessions -->
-            <div id="sessionsView">
-                <h2 id="sessionsHeading" tabindex="-1">Your practice sessions</h2>
-                <div id="sessionList">
-                    <!-- Sessions will be added dynamically here, see showSessionList() -->
-                </div>
+            <!-- what the tab starts with: a week, month or year. Filled in by showReview(). -->
+            <div id="reviewView">
                 <p id="noSessions" class="help-text" hidden>No sessions yet. When you finish one in the Practice tab, it will be here.</p>
+                <div id="reviewContent">
+                    <div class="periods">
+                        <button data-period="week" onclick="setReviewPeriod('week')">Week</button>
+                        <button data-period="month" onclick="setReviewPeriod('month')">Month</button>
+                        <button data-period="year" onclick="setReviewPeriod('year')">Year</button>
+                    </div>
+                    <div class="period-nav">
+                        <button id="earlierBtn" class="outlined-btn" onclick="moveReviewPeriod(-1)" title="Earlier" aria-label="Earlier">‹</button>
+                        <!-- e.g. "This week" or "December 2026" -->
+                        <h2 id="reviewHeading" tabindex="-1" aria-live="polite"></h2>
+                        <button id="laterBtn" class="outlined-btn" onclick="moveReviewPeriod(1)" title="Later" aria-label="Later">›</button>
+                    </div>
+                    <!-- only while an activity is chosen: shows everything again -->
+                    <button id="activityFilterBtn" class="filter-btn" onclick="selectReviewActivity(null)"></button>
+                    <div class="review-numbers">
+                        <div><b id="reviewTotal"></b> total</div>
+                        <div><b id="reviewDays"></b> <span id="reviewDaysLabel"></span></div>
+                        <div><b id="reviewAverage"></b> per practice day</div>
+                    </div>
+                    <p id="chartCaption"></p>
+                    <div id="reviewChart">
+                        <!-- The bar chart or calendar will be added dynamically here, see createReviewChart() -->
+                    </div>
+                    <div id="reviewDetails">
+                        <!-- The time per activity, sessions or notes will be added dynamically here, see createReviewDetails() -->
+                    </div>
+                </div>
             </div>
 
             <!-- logging an earlier session, or changing one, which replaces the list while it's open. There is no submit
@@ -1042,10 +1308,10 @@
             } else if (event.key === ROUTINES_KEY) {
                 routines = loadRoutines();
                 showRoutines();
-                showSessionList(); // it has the names of routines
+                showReview(); // it has the names of routines
             } else if (event.key === SESSIONS_KEY) {
                 sessions = loadSessions();
-                showSessionList();
+                showReview();
             } else if (event.key === CURRENT_SESSION_KEY) {
                 currentSession = loadCurrentSession();
                 continueSession();
@@ -1087,13 +1353,18 @@
                 button.classList.toggle('selected', isSelected);
                 button.setAttribute('aria-current', isSelected ? 'page' : 'false');
             });
+            const reviewSection = document.getElementById('reviewSection');
+            const isOpeningReview = name === 'review' && reviewSection.hidden;
             document.getElementById('practiceSection').hidden = name !== 'practice';
-            document.getElementById('reviewSection').hidden = name !== 'review';
-            showSessionList(); // e.g. because a routine was renamed, or because it's another day by now
+            reviewSection.hidden = name !== 'review';
+            // Review always opens with this week, unless the user is still changing a session there
+            if (isOpeningReview && document.getElementById('sessionForm').hidden) {
+                resetReview();
+            }
         }
 
         // Shows a part of a tab instead of its other parts: 'routinesView', 'routineEditor' or 'sessionView' in the Practice tab,
-        // and 'sessionsView' or 'sessionForm' in the Review tab. It doesn't switch to that tab.
+        // and 'reviewView' or 'sessionForm' in the Review tab. It doesn't switch to that tab.
         function showView(viewId) {
             const view = document.getElementById(viewId);
             view.parentElement.querySelectorAll(':scope > div, :scope > form').forEach(other => {
@@ -1110,6 +1381,20 @@
                 showSession();
             }
             showView(currentSession ? 'sessionView' : 'routinesView');
+        }
+
+        // Groups the items of a list, e.g. sessions by day. Returns a Map with a list of items for each group. Browsers have
+        // Map.groupBy() for this, but iPhones and iPads only since iOS 17.4.
+        function groupBy(list, getGroup) {
+            const groups = new Map();
+            list.forEach(item => {
+                const group = getGroup(item);
+                if (!groups.has(group)) {
+                    groups.set(group, []);
+                }
+                groups.get(group).push(item);
+            });
+            return groups;
         }
 
         // creates an element that shows a text
@@ -1335,8 +1620,11 @@
             showRoutines();
         }
 
-        // a number of minutes as text, e.g. "45 min", "1 h" or "1 h 15 min"
+        // a number of minutes as text, e.g. "45 min", "1 h" or "1 h 15 min". From 100 hours, the minutes are left out.
         function formatMinutes(minutes) {
+            if (minutes >= 6000) {
+                return `${Math.round(minutes / 60)} h`;
+            }
             const hours = Math.floor(minutes / 60);
             const parts = [];
             if (hours > 0) {
@@ -1595,7 +1883,7 @@
         // returns whether that worked, see save()
         function saveSessions() {
             const isSaved = saveList(SESSIONS_KEY, 'sessions', sessions);
-            showSessionList();
+            showReview();
             return isSaved;
         }
 
@@ -2101,30 +2389,373 @@
             showPracticeStart();
         }
 
-        // ── Review: the list of sessions ────────────────────────────────────
+        // ── Review: a week, month or year ───────────────────────────────────
+        // Shows how much was practiced in a period, with a chart. Choosing a day in the chart shows its sessions, and choosing
+        // an activity shows only the time and notes for that one. A session belongs to the day it started.
 
-        // Shows all finished sessions by day, the newest first. A session belongs to the day it started.
-        function showSessionList() {
-            const newestFirst = [...sessions].sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
-            const days = Map.groupBy(newestFirst, ({ start }) => new Date(start).toDateString());
-            const items = [...days.values()].flatMap(daySessions => {
+        const NOTES_AT_ONCE = 15; // how many notes are shown at first, and added by the Show more button
+
+        let reviewPeriod; // 'week', 'month' or 'year'
+        let reviewDate; // any time in the period that is shown
+        let selectedDay; // the start of the day whose sessions are shown, or null
+        let selectedActivity; // the name of the activity that everything is shown for, or null for all of them
+        let shownNotesCount;
+
+        // goes back to this week, with everything in it
+        function resetReview() {
+            reviewPeriod = 'week';
+            reviewDate = new Date();
+            selectedDay = null;
+            selectedActivity = null;
+            shownNotesCount = NOTES_AT_ONCE;
+            showReview();
+        }
+
+        // called whenever something in the Review tab changes
+        function showReview() {
+            document.getElementById('noSessions').hidden = sessions.length > 0;
+            document.getElementById('reviewContent').hidden = sessions.length === 0;
+            if (sessions.length === 0 || !reviewPeriod) {
+                return; // nothing to show, or the tab wasn't opened yet
+            }
+            const { start, end } = getReviewPeriod();
+            const periodSessions = getSessionsBetween(start, end);
+            // what was chosen may be gone, e.g. because a session was deleted or an activity was renamed
+            if (selectedDay && !periodSessions.some(session => isSameDay(new Date(session.start), selectedDay))) {
+                selectedDay = null;
+            }
+            if (selectedActivity && !sessions.some(({ activities }) => activities.some(isSelectedActivity))) {
+                selectedActivity = null;
+            }
+
+            document.querySelectorAll('.periods button').forEach(button => {
+                button.setAttribute('aria-pressed', button.dataset.period === reviewPeriod);
+            });
+            document.getElementById('reviewHeading').textContent = formatReviewPeriod(start, end);
+            document.getElementById('earlierBtn').disabled = !sessions.some(session => new Date(session.start) < start);
+            document.getElementById('laterBtn').disabled = end > new Date();
+            const filterButton = document.getElementById('activityFilterBtn');
+            filterButton.hidden = !selectedActivity;
+            filterButton.textContent = `Only ${selectedActivity} ✕`;
+
+            const total = getReviewMinutes(periodSessions);
+            const sessionsByDay = groupBy(periodSessions, session => new Date(session.start).toDateString());
+            const dayCount = [...sessionsByDay.values()].filter(daySessions => getReviewMinutes(daySessions) > 0).length;
+            document.getElementById('reviewTotal').textContent = formatMinutes(total);
+            document.getElementById('reviewDays').textContent = dayCount;
+            document.getElementById('reviewDaysLabel').textContent = dayCount === 1 ? 'day practiced' : 'days practiced';
+            document.getElementById('reviewAverage').textContent = formatMinutes(dayCount > 0 ? Math.round(total / dayCount) : 0);
+
+            document.getElementById('chartCaption').textContent = reviewPeriod === 'year' ? 'Hours per month' : 'Minutes per day';
+            const chart = document.getElementById('reviewChart');
+            // if one of the chart's buttons has the keyboard focus, give it to the one that replaces it
+            const focusedIndex = [...chart.querySelectorAll('button')].indexOf(document.activeElement);
+            chart.replaceChildren(createReviewChart(start, end, sessionsByDay));
+            chart.querySelectorAll('button')[focusedIndex]?.focus({ preventScroll: true });
+            document.getElementById('reviewDetails').replaceChildren(...createReviewDetails(periodSessions));
+        }
+
+        // the start of the period that is shown, and the start of the next one
+        function getReviewPeriod() {
+            const year = reviewDate.getFullYear();
+            const month = reviewDate.getMonth();
+            if (reviewPeriod === 'year') {
+                return { start: new Date(year, 0, 1), end: new Date(year + 1, 0, 1) };
+            } else if (reviewPeriod === 'month') {
+                return { start: new Date(year, month, 1), end: new Date(year, month + 1, 1) };
+            }
+            // A week always starts on Monday, to keep the weekend together. getDay() is 0 for Sunday.
+            const monday = reviewDate.getDate() - (reviewDate.getDay() + 6) % 7;
+            return { start: new Date(year, month, monday), end: new Date(year, month, monday + 7) };
+        }
+
+        // e.g. "This week", "Dec 14 - 20", "December 2026" or "2026"
+        function formatReviewPeriod(start, end) {
+            if (reviewPeriod === 'year') {
+                return String(start.getFullYear());
+            } else if (reviewPeriod === 'month') {
+                return start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            }
+            const now = new Date();
+            if (now >= start && now < end) {
+                return 'This week';
+            }
+            const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+            const lastText = lastDay.getMonth() === start.getMonth() ? lastDay.getDate() : formatDay(lastDay, { year: undefined });
+            const year = lastDay.getFullYear() === now.getFullYear() ? '' : `, ${lastDay.getFullYear()}`;
+            return `${formatDay(start, { year: undefined })} - ${lastText}${year}`;
+        }
+
+        // the finished sessions that started in a period, the newest first
+        function getSessionsBetween(start, end) {
+            return sessions.filter(session => new Date(session.start) >= start && new Date(session.start) < end)
+                .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+        }
+
+        function isSameDay(a, b) {
+            return a.toDateString() === b.toDateString();
+        }
+
+        // whether an activity counts: all do, unless the user has chosen one
+        function isSelectedActivity({ name }) {
+            return !selectedActivity || isSameName(name, selectedActivity);
+        }
+
+        // the total time of some sessions, but only for the chosen activity if there is one
+        function getReviewMinutes(sessionList) {
+            return getSessionMinutes({ activities: sessionList.flatMap(({ activities }) => activities).filter(isSelectedActivity) });
+        }
+
+        // called by the Week, Month and Year buttons
+        function setReviewPeriod(period) {
+            const { start, end } = getReviewPeriod();
+            const now = new Date();
+            if (selectedDay) {
+                reviewDate = selectedDay; // e.g. from a day in a month to the week that it's in
+            } else if (now >= start && now < end) {
+                reviewDate = now; // e.g. from this year to this month
+            }
+            selectedDay = null;
+            reviewPeriod = period;
+            showReview();
+        }
+
+        // called by the ‹ (-1) and › (1) buttons
+        function moveReviewPeriod(direction) {
+            const { start, end } = getReviewPeriod();
+            reviewDate = direction > 0 ? end : new Date(start.getTime() - 1);
+            selectedDay = null;
+            showReview();
+        }
+
+        // called by the bars of a year: shows that month
+        function openReviewMonth(monthStart) {
+            const now = new Date();
+            const isThisMonth = monthStart.getFullYear() === now.getFullYear() && monthStart.getMonth() === now.getMonth();
+            reviewDate = isThisMonth ? now : monthStart;
+            reviewPeriod = 'month';
+            showReview();
+            document.getElementById('reviewHeading').focus({ preventScroll: true });
+        }
+
+        // called by the days in the chart: shows only the sessions of that day, or all again if it was already chosen
+        function toggleReviewDay(day) {
+            selectedDay = selectedDay && isSameDay(day, selectedDay) ? null : day;
+            selectedActivity = null;
+            showReview();
+        }
+
+        // called by the activities, and with null by the button that shows everything again
+        function selectReviewActivity(name) {
+            selectedActivity = name;
+            shownNotesCount = NOTES_AT_ONCE;
+            showReview();
+            // the button that was clicked is gone, and the numbers and chart above it have changed too
+            document.getElementById(name ? 'activityFilterBtn' : 'reviewHeading').focus({ preventScroll: true });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // After saving a session in the form: makes sure that it can be seen. It may be from another week, or its day may have
+        // been changed. If the user had chosen a day, the day of the session is chosen now.
+        function showSessionInReview(session, wasDaySelected) {
+            reviewDate = new Date(session.start);
+            selectedDay = wasDaySelected ? reviewDate : null;
+            showReview();
+        }
+
+        // ── Review: the charts ──────────────────────────────────────────────
+
+        // creates a bar for each day of a week or month of a year, or a calendar for a month
+        function createReviewChart(start, end, sessionsByDay) {
+            const now = new Date();
+            if (reviewPeriod === 'year') {
+                return createBarChart(Array.from({ length: 12 }, (_, month) => {
+                    const monthStart = new Date(start.getFullYear(), month, 1);
+                    const minutes = getReviewMinutes(getSessionsBetween(monthStart, new Date(start.getFullYear(), month + 1, 1)));
+                    const name = monthStart.toLocaleDateString('en-US', { month: 'long' });
+                    return {
+                        minutes,
+                        value: minutes < 600 ? Math.round(minutes / 6) / 10 : Math.round(minutes / 60), // hours, e.g. 2.5 or 25
+                        label: name[0],
+                        description: `${name}: ${formatMinutes(minutes)}`,
+                        isToday: now >= start && now < end && month === now.getMonth(),
+                        onclick: () => openReviewMonth(monthStart)
+                    };
+                }));
+            }
+
+            const days = [];
+            for (let day = start; day < end; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
+                const minutes = getReviewMinutes(sessionsByDay.get(day.toDateString()) ?? []);
+                const date = day; // the variable of the loop changes
+                days.push({
+                    date,
+                    minutes,
+                    value: minutes,
+                    label: day.toLocaleDateString('en-US', { weekday: 'short' }),
+                    description: `${formatDay(day, { weekday: 'short' })}: ${formatMinutes(minutes)}`,
+                    isToday: isSameDay(day, now),
+                    isSelected: selectedDay !== null && isSameDay(day, selectedDay),
+                    onclick: () => toggleReviewDay(date)
+                });
+            }
+            return reviewPeriod === 'week' ? createBarChart(days) : createCalendar(days);
+        }
+
+        // Creates the button for a day or month in a chart. It can only be clicked if there was any practice.
+        function createChartButton(className, { minutes, description, isToday, isSelected, onclick }) {
+            const button = document.createElement('button');
+            button.className = className;
+            button.classList.toggle('today', isToday);
+            button.classList.toggle('selected', Boolean(isSelected));
+            button.disabled = minutes === 0;
+            button.title = description;
+            button.setAttribute('aria-label', description);
+            button.onclick = onclick;
+            return button;
+        }
+
+        function createBarChart(items) {
+            const mostMinutes = Math.max(...items.map(({ minutes }) => minutes), 1);
+            const chart = document.createElement('div');
+            chart.className = 'bar-chart';
+            chart.append(...items.map(item => {
+                const bar = createText('span', 'bar', '');
+                bar.style.height = `${item.minutes / mostMinutes * 115}px`;
+                const button = createChartButton('bar-btn', item);
+                button.append(createText('span', '', item.minutes > 0 ? item.value : ''), bar, createText('span', 'bar-label', item.label));
+                return button;
+            }));
+            return chart;
+        }
+
+        // Creates a calendar like the ones that the user is used to, which can start on another day than our weeks. The shades
+        // depend on the day with the most practice in this month.
+        function createCalendar(days) {
+            const mostMinutes = Math.max(...days.map(({ minutes }) => minutes), 1);
+            const firstWeekday = getFirstWeekday();
+            const calendar = document.createElement('div');
+            calendar.className = 'calendar';
+            for (let i = 0; i < 7; i++) {
+                calendar.append(createText('span', 'calendar-weekday', 'SMTWTFS'[(firstWeekday + i) % 7]));
+            }
+            for (let i = (days[0].date.getDay() - firstWeekday + 7) % 7; i > 0; i--) {
+                calendar.append(document.createElement('span')); // an empty place before the first day of the month
+            }
+            days.forEach(day => {
+                const button = createChartButton('calendar-day', day);
+                if (day.minutes > 0) {
+                    button.classList.add(`shade-${Math.ceil(day.minutes / mostMinutes * 4)}`);
+                }
+                button.classList.toggle('future', day.date > new Date());
+                button.append(createText('span', 'calendar-date', day.date.getDate()), day.minutes > 0 ? String(day.minutes) : '');
+                calendar.append(button);
+            });
+            return calendar;
+        }
+
+        // The day that calendars start with in the user's region, according to the language of the browser: 0 for Sunday, 1 for
+        // Monday etc. Browsers that don't know it get Sunday.
+        function getFirstWeekday() {
+            const locale = new Intl.Locale(navigator.language);
+            const weekInfo = locale.getWeekInfo?.() ?? locale.weekInfo; // older browsers have the second one
+            return (weekInfo?.firstDay ?? 7) % 7; // here, Sunday is 7
+        }
+
+        // ── Review: below the chart ─────────────────────────────────────────
+
+        // creates what is below the chart, as a list of elements
+        function createReviewDetails(periodSessions) {
+            if (selectedDay) {
+                const backButton = createText('button', 'filter-btn', `‹ Back to the whole ${reviewPeriod}`);
+                backButton.onclick = () => {
+                    toggleReviewDay(selectedDay);
+                    document.getElementById('reviewHeading').focus({ preventScroll: true });
+                };
+                return [...createSessionList(periodSessions.filter(({ start }) => isSameDay(new Date(start), selectedDay))), backButton];
+            }
+            if (selectedActivity) {
+                return createActivityNotes(periodSessions);
+            }
+            if (periodSessions.length === 0) {
+                return [createText('p', 'review-hint', `No practice in this ${reviewPeriod}.`)];
+            }
+            // the sessions of a whole month or year would be a very long list
+            const sessionElements = reviewPeriod === 'week'
+                ? [createText('h3', 'review-heading', 'Sessions'), ...createSessionList(periodSessions)]
+                : [createText('p', 'review-hint', reviewPeriod === 'month' ? 'Click a day to see its sessions.' : 'Click a month to open it.')];
+            return [createText('h3', 'review-heading', 'Time per activity'), ...createActivityTotals(periodSessions), ...sessionElements];
+        }
+
+        // creates a button with a bar for each activity that was practiced, the one with the most time first
+        function createActivityTotals(periodSessions) {
+            const practiced = periodSessions.flatMap(({ activities }) => activities).filter(({ seconds }) => seconds > 0);
+            const totals = [...groupBy(practiced, ({ name }) => name.toLowerCase()).values()] // like isSameName()
+                .map(activities => ({ name: activities[0].name, minutes: getSessionMinutes({ activities }) }))
+                .sort((a, b) => b.minutes - a.minutes);
+            return totals.map(({ name, minutes }) => {
+                const text = createText('span', 'activity-total-text', name);
+                text.append(createText('b', '', formatMinutes(minutes)));
+                const bar = createText('span', 'activity-total-bar', '');
+                bar.style.width = `${minutes / Math.max(totals[0].minutes, 1) * 100}%`;
+                const button = document.createElement('button');
+                button.className = 'activity-total';
+                button.append(text, bar);
+                button.onclick = () => selectReviewActivity(name);
+                return button;
+            });
+        }
+
+        // creates the list of notes for the chosen activity, the newest first
+        function createActivityNotes(periodSessions) {
+            const allNotes = periodSessions.flatMap(({ start, routine, activities }) => activities
+                .filter(activity => isSelectedActivity(activity) && activity.notes.trim())
+                .map(({ seconds, notes }) => ({ start, routine, seconds, notes: notes.trim() })));
+            const elements = allNotes.slice(0, shownNotesCount).map(({ start, routine, seconds, notes }) => {
+                const day = formatDay(new Date(start), { weekday: 'short' });
+                const info = createText('div', 'review-note-info', '');
+                info.append(
+                    createText('span', '', routine ? `${day} · ${getRoutineName(routine)}` : day),
+                    createText('span', '', formatMinutes(Math.round(seconds / 60)))
+                );
+                const note = createText('div', 'review-note', '');
+                note.append(info, createText('p', '', notes));
+                return note;
+            });
+            if (allNotes.length === 0) {
+                elements.push(createText('p', 'help-text', `No notes in this ${reviewPeriod}.`));
+            }
+            if (allNotes.length > shownNotesCount) {
+                const moreButton = createText('button', 'outlined-btn', `Show more (${allNotes.length - shownNotesCount})`);
+                moreButton.id = 'moreNotesBtn';
+                moreButton.onclick = () => {
+                    shownNotesCount += NOTES_AT_ONCE;
+                    showReview();
+                    document.getElementById('moreNotesBtn')?.focus({ preventScroll: true });
+                };
+                elements.push(moreButton);
+            }
+            return [createText('h3', 'review-heading', `Notes for ${selectedActivity}`), ...elements];
+        }
+
+        // creates the list of some sessions, by day, as a list of elements. The sessions have to be sorted already.
+        function createSessionList(sortedSessions) {
+            const days = groupBy(sortedSessions, ({ start }) => new Date(start).toDateString());
+            return [...days.values()].flatMap(daySessions => {
                 const heading = createText('h3', 'day-heading', formatRecentDay(new Date(daySessions[0].start)));
-                const activities = daySessions.flatMap(session => session.activities);
-                heading.append(createText('span', '', formatMinutes(getSessionMinutes({ activities }))));
+                heading.append(createText('span', '', formatMinutes(getReviewMinutes(daySessions))));
                 return [heading, ...daySessions.map(createLoggedSession)];
             });
-            document.getElementById('sessionList').replaceChildren(...items);
-            document.getElementById('noSessions').hidden = sessions.length > 0;
         }
 
         // "Today", "Yesterday" or e.g. "Fri, Dec 25"
         function formatRecentDay(date) {
             const yesterday = new Date();
             yesterday.setDate(yesterday.getDate() - 1);
-            if (date.toDateString() === new Date().toDateString()) {
+            if (isSameDay(date, new Date())) {
                 return 'Today';
             }
-            return date.toDateString() === yesterday.toDateString() ? 'Yesterday' : formatDay(date, { weekday: 'short' });
+            return isSameDay(date, yesterday) ? 'Yesterday' : formatDay(date, { weekday: 'short' });
         }
 
         // creates the button for a session in the list: when it started, its routine, the activities and the total time
@@ -2309,9 +2940,10 @@
             } else {
                 sessions.push(session);
             }
+            const wasDaySelected = selectedDay !== null; // saving can change that, if it was the only session of that day
             if (!saveSessions()) {
                 sessions = loadSessions(); // without the changes, which are still in the form
-                showSessionList();
+                showReview();
                 return;
             }
             // only suggest names that the user typed, for the same reason as in saveEditedRoutine()
@@ -2321,7 +2953,8 @@
                     addActivitySuggestion(name);
                 }
             });
-            showView('sessionsView');
+            showSessionInReview(session, wasDaySelected);
+            showView('reviewView');
             showToast(`Session saved: ${formatMinutes(minutes)}`);
         }
 
@@ -2350,7 +2983,7 @@
 
         // called by the Cancel button of the form: goes back to where the user came from
         function cancelSessionForm() {
-            showView('sessionsView');
+            showView('reviewView');
             if (!editedSession) {
                 selectTab('practice');
             }
@@ -2363,7 +2996,7 @@
             }
             sessions = loadSessions().filter(({ id }) => id !== editedSession.id);
             saveSessions();
-            showView('sessionsView');
+            showView('reviewView');
         }
     </script>
 </body>

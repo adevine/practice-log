@@ -161,6 +161,20 @@ export async function openBrowser(test) {
 
         reload: () => page.goTo('/'),
 
+        // Lets every page that is opened from now on think that it's another day and time, e.g. "2025-03-07T14:00"
+        setNow: now => send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+            const RealDate = Date;
+            const difference = new RealDate('${now}') - RealDate.now();
+            window.Date = class extends RealDate {
+                constructor(...args) {
+                    super(...(args.length ? args : [Date.now()]));
+                }
+                static now() {
+                    return RealDate.now() + difference;
+                }
+            };
+        }` }),
+
         // Opens the page as a browser that only has the given data in its local storage. The names are without the
         // "practiceLog." at the start.
         async openWith(savedData = {}) {
@@ -189,12 +203,18 @@ export async function openBrowser(test) {
             await page.run(() => Promise.all(document.getAnimations()
                 .filter(({ effect }) => effect.getKeyframes().some(({ height }) => height))
                 .map(({ finished }) => finished)).then(() => null));
-            const position = await page.run(selector => {
+            const position = await page.run(async selector => {
                 const element = document.querySelector(selector);
                 if (!element?.checkVisibility()) {
                     throw new Error(`Nothing to click for ${selector}`);
                 }
-                element.scrollIntoView({ block: 'center' });
+                // the page may still be scrolling smoothly, so try again until it stays where it is
+                let lastTop = null;
+                for (let i = 0; i < 40 && element.getBoundingClientRect().top !== lastTop; i++) {
+                    element.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    lastTop = element.getBoundingClientRect().top;
+                    await new Promise(resolve => setTimeout(resolve, 25));
+                }
                 const { x, y, width, height } = element.getBoundingClientRect();
                 return { x: x + width / 2, y: y + height / 2 };
             }, selector);
