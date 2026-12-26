@@ -27,9 +27,13 @@ Practice tab:
 - Deleting a suggestion that a routine still uses doesn't bring it back when that routine is saved or copied: only names that the user typed are added to the suggestions.
 - During a session, every activity has a play button, the time practiced, the planned time and notes. Starting one activity's timer pauses the others. Minutes can also be typed, so using the timers is optional.
 - Activities can be added and removed during a session, without changing the routine. A skipped activity stays at 0 minutes.
+    - For now, every activity has a ✕ button that removes it. To be revisited when the timers are added, as a play button leaves less room, and as clicking ✕ really means skipping an activity.
+    - No separate mode for removing activities, as that feels like editing a document. That fits a routine, but during a session users should just go from step to step, and do or skip each one.
 - Opening an activity shows the notes from the last time it was practiced.
 - When an activity reaches its planned time, a bell rings and the timer keeps counting. It doesn't go on to the next activity.
 - There are also notes for the whole session.
+- There is at most one unfinished session. The Practice tab shows it instead of the routines until it's finished or discarded, also after closing the browser. It's saved on every change, so there is no Save button.
+- A session needs at least one minute of practice to be finished, as forgetting to enter the time is a likely mistake. Activities at 0 minutes are saved too, to show what was skipped.
 - Editing an old session uses the same screen. Any session can be saved as a routine.
 
 Review tab:
@@ -43,19 +47,16 @@ Left out on purpose:
 - Totals per piece. Pieces are only mentioned in the notes. Users who want more can export their log and analyze it elsewhere.
 - Scheduling, e.g. "Etudes on Tuesday". Might be considered if people ask for it.
 
-## Proposed, to be confirmed when we get there
+## Notes for the next steps
 
-Data in localStorage (load it with `loadSaved`, which checks it first):
-
-- `practiceLog.sessions`: `[{ id, start, end, notes, activities: [{ name, plannedMinutes, seconds, notes }] }]`
-- `practiceLog.currentSession`: the session in progress, so that it survives a reload or a closed tab.
+The format of the saved data is described at the top of the script. Load it with `loadSaved`, which checks it first, and save it with `save`, which shows a message if the storage is full.
 
 Things to watch out for:
 
 - Work out a running timer from the time it was started, instead of counting ticks, as browsers slow down or stop pages in the background.
 - For the same reason, the bell may not ring while a phone is locked. Keep the screen on while a timer is running, if the browser supports it.
 - A session belongs to the day it started, also when it goes past midnight.
-- The page may be open in two browser tabs. Saving in one must not undo what was saved in the other, which matters most for sessions. Routines and suggestions already do this, with the `storage` event.
+- The page may be open in two browser tabs. Saving in one must not undo what was saved in the other, which matters most for sessions. This is done with the `storage` event, and by loading the sessions again before adding one.
 - A timer that was forgotten and ran for hours must be easy to correct.
 
 ## Steps
@@ -63,9 +64,9 @@ Things to watch out for:
 1. [x] Skeleton: title bar with `?` and settings, and empty tabs
 2. [x] Activity suggestions in the settings
 3. [x] Routines: the list with the sample routine, and adding, editing and deleting them. Also suggesting names of activities while typing, and renaming activities in routines.
-4. [ ] Sessions: the Start buttons for routines, starting without one, typing minutes and notes, adding and removing activities, finishing and discarding. Also renaming activities in sessions.
-5. [ ] Timers and the bell
-6. [ ] Logging an earlier session, and a plain list of sessions in the Review tab to open and edit them
+4. [x] Sessions: the Start buttons for routines, starting without one, typing minutes and notes, adding and removing activities, finishing and discarding. Also renaming activities in sessions.
+5. [ ] Timers and the bell. Also a quick way to enter the planned time as the time practiced, for users who don't use the timers.
+6. [ ] Logging an earlier session, changing the start and end of a session (the end is when Finish was clicked, which is wrong if the user forgot to), and a plain list of sessions in the Review tab to open and edit them
 7. [ ] The rest of the Review tab
 8. [ ] The instructions behind the `?` button
 

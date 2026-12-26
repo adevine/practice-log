@@ -7,7 +7,7 @@ const SHORT = { id: 'a', name: 'Short', activities: [{ name: 'Scales', minutes: 
 const LONG = { id: 'b', name: 'Long', activities: [{ name: 'scales', minutes: 20 }] };
 
 const openWithRoutines = (page, ...routines) => page.openWith({ routines: JSON.stringify(routines) });
-const editButton = number => `#routineList li:nth-child(${number}) button`;
+const editButton = number => `#routineList li:nth-child(${number}) .outlined-btn`;
 const inRow = (number, selector) => `#activityRows li:nth-child(${number}) ${selector}`;
 
 const getSaved = page => page.run(() => JSON.parse(localStorage.getItem('practiceLog.routines')));
@@ -253,20 +253,9 @@ test('saved data', async t => {
 test('using two browser tabs', async t => {
     const page = await openBrowser(t);
     await openWithRoutines(page, SHORT);
-    // another page of the same site saves something, here in a frame
-    const saveInOtherTab = (key, value) => page.run(async (key, value) => {
-        const frame = document.createElement('iframe');
-        frame.src = '/blank';
-        document.body.append(frame);
-        await new Promise(resolve => frame.onload = resolve);
-        frame.contentWindow.localStorage.setItem('practiceLog.' + key, JSON.stringify(value));
-        await new Promise(resolve => setTimeout(resolve, 200));
-        frame.remove();
-    }, key, value);
-
     await page.click(editButton(1));
-    await saveInOtherTab('routines', [SHORT, LONG]);
-    await saveInOtherTab('activitySuggestions', ['Trills']);
+    await page.saveInOtherTab('routines', [SHORT, LONG]);
+    await page.saveInOtherTab('activitySuggestions', ['Trills']);
     await page.type('#routineName', 'Quick');
     await page.type(inRow(1, '.activity-name'), 'Bowing');
     await page.click('#saveRoutineBtn');

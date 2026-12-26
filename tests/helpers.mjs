@@ -172,6 +172,17 @@ export async function openBrowser(test) {
             await page.goTo('/');
         },
 
+        // Saves something as if the page was open in another browser tab too, which is a frame here
+        saveInOtherTab: (key, value) => page.run(async (key, value) => {
+            const frame = document.createElement('iframe');
+            frame.src = '/blank';
+            document.body.append(frame);
+            await new Promise(resolve => frame.onload = resolve);
+            frame.contentWindow.localStorage.setItem('practiceLog.' + key, JSON.stringify(value));
+            await new Promise(resolve => setTimeout(resolve, 200));
+            frame.remove();
+        }, key, value),
+
         // Clicks the middle of an element. With holdFor, the mouse button is held down for that many milliseconds.
         async click(selector, { holdFor = 0 } = {}) {
             const position = await page.run(selector => {

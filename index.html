@@ -21,6 +21,10 @@
             margin: 0;
             padding: 0;
         }
+        /* otherwise elements with a display of their own, e.g. flex, would still be shown */
+        [hidden] {
+            display: none !important;
+        }
         header {
             background-color: var(--green);
             position: relative; /* for the settings button on its right */
@@ -148,7 +152,8 @@
 
         /* ── Text boxes and dropdowns ────────────────────────────────────── */
         input,
-        select {
+        select,
+        textarea {
             box-sizing: border-box;
             padding: 8px;
             border: 1px solid #ccc;
@@ -160,7 +165,8 @@
 
         /* ── Practice tab: the list of routines ──────────────────────────── */
         #routineList,
-        #activityRows {
+        #activityRows,
+        #sessionActivities {
             list-style: none;
             margin: 0;
             padding: 0;
@@ -189,7 +195,10 @@
             margin-top: 3px;
             line-height: 1.35;
         }
-        #newRoutineBtn {
+        .start-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
             margin-top: 18px;
         }
 
@@ -202,9 +211,6 @@
             align-items: center;
             gap: 10px;
             margin-bottom: 10px;
-        }
-        #startFromRow[hidden] {
-            display: none;
         }
         #startFrom {
             flex: 1;
@@ -264,14 +270,140 @@
             margin: 14px 0 0;
             color: var(--dark-red);
         }
-        /* Save and Cancel, with Delete kept away from them on the right */
+        /* Save and Cancel, or Finish, with Delete or Discard kept away from them on the right */
         .editor-buttons {
             display: flex;
+            align-items: center;
             gap: 10px;
             margin-top: 24px;
         }
-        #deleteRoutineBtn {
+        .editor-buttons .delete-btn {
             margin-left: auto;
+        }
+
+        /* ── Practice tab: the current session ───────────────────────────── */
+        #sessionInfo {
+            margin: -8px 0 10px;
+            color: #666;
+            font-size: 0.9em;
+        }
+        .session-activity {
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .session-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        /* the name of the activity, and below it the start of its notes. Clicking it shows or hides the details. */
+        .session-toggle {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 0;
+            background: none;
+            color: inherit;
+            font-family: inherit;
+            font-size: 1em;
+            text-align: left;
+        }
+        .session-toggle::before {
+            content: '▸';
+            color: #666;
+        }
+        .session-toggle[aria-expanded="true"]::before {
+            transform: rotate(90deg);
+        }
+        .session-text {
+            min-width: 0;
+        }
+        .session-name {
+            display: block;
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+        .session-preview {
+            display: block;
+            margin-top: 2px;
+            color: #666;
+            font-size: 0.85em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .session-planned {
+            width: 66px; /* the same for all, so that the text boxes line up */
+            color: #666;
+            font-size: 0.9em;
+        }
+        .session-details {
+            padding: 4px 0 8px 20px;
+        }
+        .last-time {
+            margin: 0 0 10px;
+            padding: 8px 10px;
+            border-left: 3px solid var(--green);
+            background-color: #f7f7f7;
+            font-size: 0.9em;
+            line-height: 1.4;
+            white-space: pre-line; /* shows the line breaks in the notes */
+            overflow-wrap: anywhere;
+        }
+        textarea {
+            display: block;
+            width: 100%;
+            min-height: 64px;
+            resize: vertical;
+        }
+        .remove-activity-btn {
+            flex-shrink: 0;
+            width: 34px;
+            height: 37px;
+            padding: 0;
+            font-size: 1em;
+        }
+        #addActivityForm {
+            display: flex;
+            gap: 8px;
+            margin-top: 16px;
+        }
+        #newActivity {
+            flex: 1;
+            min-width: 0;
+        }
+        #sessionNotesLabel {
+            display: block;
+            margin: 22px 0 8px;
+            font-weight: bold;
+        }
+        #finishSessionBtn {
+            padding: 13px 22px;
+            font-size: 1em;
+        }
+
+        /* ── Messages ────────────────────────────────────────────────────── */
+        /* a short message at the bottom of the screen, see showToast() */
+        #toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            max-width: calc(100vw - 60px);
+            padding: 10px 18px;
+            border-radius: 5px;
+            background-color: #333;
+            color: white;
+        }
+        /* shown above the card for as long as saving doesn't work, see save() */
+        #saveError {
+            margin: 0;
+            padding: 12px 20px;
+            background-color: var(--dark-red);
+            color: white;
+            text-align: center;
         }
 
         /* ── Settings ────────────────────────────────────────────────────── */
@@ -371,6 +503,8 @@
         <button class="tab-btn" data-tab="review" onclick="selectTab('review')" aria-current="false">Review</button>
     </nav>
 
+    <p id="saveError" role="alert" hidden>Your latest changes could not be saved, as this browser's storage is full or blocked.</p>
+
     <main class="container">
         <!-- instructions, hidden until the ? button in the header is clicked -->
         <p id="instructions" class="instructions" hidden>TODO: instructions</p>
@@ -384,7 +518,10 @@
                     <!-- Routines will be added dynamically here, see showRoutines() -->
                 </ul>
                 <p id="noRoutines" class="help-text" hidden>No routines yet. A routine is a list of activities to practice, with the time for each.</p>
-                <button id="newRoutineBtn" class="outlined-btn" onclick="openRoutineEditor(null)">New routine</button>
+                <div class="start-buttons">
+                    <button id="newRoutineBtn" class="outlined-btn" onclick="openRoutineEditor(null)">New routine</button>
+                    <button id="startEmptyBtn" class="outlined-btn" onclick="startSession([])">Start without a routine</button>
+                </div>
             </div>
 
             <!-- adding or editing a routine, which replaces the list while it's open. There is no submit button, as
@@ -412,7 +549,7 @@
                 <p id="routineError" class="error-text" role="alert" hidden>Please add at least one activity.</p>
                 <div class="editor-buttons">
                     <button type="button" id="saveRoutineBtn" class="solid-btn" onclick="saveEditedRoutine()">Save</button>
-                    <button type="button" id="cancelRoutineBtn" class="outlined-btn" onclick="closeRoutineEditor()">Cancel</button>
+                    <button type="button" id="cancelRoutineBtn" class="outlined-btn" onclick="showPracticeStart()">Cancel</button>
                     <button type="button" id="deleteRoutineBtn" class="outlined-btn delete-btn" onclick="deleteEditedRoutine()">Delete</button>
                 </div>
             </form>
@@ -427,6 +564,49 @@
                         <button type="button" class="down-btn outlined-btn" onclick="moveActivityRow(this, 1)" title="Move down" aria-label="Move down">↓</button>
                         <button type="button" class="outlined-btn delete-btn" onclick="deleteActivityRow(this)" title="Delete activity" aria-label="Delete activity">✕</button>
                     </span>
+                </li>
+            </template>
+
+            <!-- the session in progress, which replaces the list of routines until it's finished or discarded. Everything is
+                 saved while typing. -->
+            <div id="sessionView" hidden>
+                <h2 id="sessionHeading" tabindex="-1">Practicing</h2>
+                <!-- when the session started, and the total time, filled in by showSessionInfo() -->
+                <p id="sessionInfo"></p>
+                <ul id="sessionActivities">
+                    <!-- Activities will be added dynamically here, see showSession() -->
+                </ul>
+                <form id="addActivityForm" onsubmit="event.preventDefault(); addSessionActivity()">
+                    <input type="text" id="newActivity" list="activityNames" maxlength="60" autocomplete="off" placeholder="Add an activity" aria-label="Add an activity">
+                    <button class="outlined-btn">Add</button>
+                </form>
+                <label id="sessionNotesLabel" for="sessionNotes">Notes for the whole session</label>
+                <textarea id="sessionNotes" placeholder="How did it go?" oninput="currentSession.notes = this.value; saveCurrentSession()"></textarea>
+                <p id="sessionError" class="error-text" role="alert" hidden>Please enter the minutes for at least one activity.</p>
+                <div class="editor-buttons">
+                    <button id="finishSessionBtn" class="solid-btn" onclick="finishSession()">Finish session</button>
+                    <button id="discardSessionBtn" class="outlined-btn delete-btn" onclick="discardSession()">Discard</button>
+                </div>
+            </div>
+
+            <!-- an activity in the session above. Copied and filled in for each activity by createSessionActivity(). -->
+            <template id="sessionActivityTemplate">
+                <li class="session-activity">
+                    <div class="session-row">
+                        <button class="session-toggle">
+                            <span class="session-text">
+                                <span class="session-name"></span>
+                                <span class="session-preview"></span>
+                            </span>
+                        </button>
+                        <input type="number" class="activity-minutes" min="0" max="600" inputmode="numeric">
+                        <span class="session-planned"></span>
+                        <button class="remove-activity-btn outlined-btn delete-btn">✕</button>
+                    </div>
+                    <div class="session-details">
+                        <p class="last-time"></p>
+                        <textarea placeholder="What did you work on?"></textarea>
+                    </div>
                 </li>
             </template>
 
@@ -459,6 +639,9 @@
         </div>
     </dialog>
 
+    <!-- short message shown by showToast(). role="status" lets screen readers announce it. -->
+    <div id="toast" role="status" hidden></div>
+
     <script>
         // ── Saved data ──────────────────────────────────────────────────────
         // Everything is saved in localStorage as JSON. All names start with "practiceLog.", as the other apps on
@@ -466,6 +649,11 @@
 
         const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // names of activities, e.g. ["Scales", "Etudes"]
         const ROUTINES_KEY = 'practiceLog.routines'; // [{ id, name, activities: [{ name, minutes }] }]
+        // Finished sessions: [{ id, start, end, notes, activities: [{ name, plannedMinutes, seconds, notes }] }]
+        // The start and end are texts like "2026-12-25T16:30:00.000Z". plannedMinutes is 0 for activities that weren't in the
+        // routine, and seconds is the time practiced, which is 0 for skipped activities.
+        const SESSIONS_KEY = 'practiceLog.sessions';
+        const CURRENT_SESSION_KEY = 'practiceLog.currentSession'; // the session in progress, the same but without an end
 
         // Returns what is saved under a key, or the default if there is nothing yet. If isValid() doesn't recognize what is
         // saved, that is kept under another name instead of being overwritten the next time something is saved.
@@ -486,6 +674,19 @@
             return defaultValue;
         }
 
+        // Saves something as JSON. Returns whether that worked, as the browser's storage can be full. It's shared by all apps
+        // on www.alexdevine.com.
+        function save(key, value) {
+            let isSaved = true;
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+            } catch {
+                isSaved = false;
+            }
+            document.getElementById('saveError').hidden = isSaved;
+            return isSaved;
+        }
+
         // When something is saved in another browser tab, use it here too. Otherwise the next save in this tab would undo it.
         window.addEventListener('storage', event => {
             if (event.key === ACTIVITY_SUGGESTIONS_KEY) {
@@ -495,6 +696,14 @@
             } else if (event.key === ROUTINES_KEY) {
                 routines = loadRoutines();
                 showRoutines();
+            } else if (event.key === SESSIONS_KEY) {
+                sessions = loadSessions();
+            } else if (event.key === CURRENT_SESSION_KEY) {
+                currentSession = loadCurrentSession();
+                // a routine that is being edited stays open, and the session is shown after that
+                if (document.getElementById('routineEditor').hidden) {
+                    showPracticeStart();
+                }
             }
         });
 
@@ -531,6 +740,34 @@
             document.getElementById('reviewSection').hidden = name !== 'review';
         }
 
+        // switches between the parts of the Practice tab: 'routinesView', 'routineEditor' or 'sessionView'
+        function showPracticeView(viewId) {
+            ['routinesView', 'routineEditor', 'sessionView'].forEach(id => {
+                document.getElementById(id).hidden = id !== viewId;
+            });
+            // not the first text box, as that would open the keyboard on phones, which hides half of the page
+            document.querySelector(`#${viewId} h2`).focus();
+            window.scrollTo(0, 0);
+        }
+
+        // shows what the Practice tab starts with: the session in progress, or the list of routines if there is none
+        function showPracticeStart() {
+            if (currentSession) {
+                showSession();
+            }
+            showPracticeView(currentSession ? 'sessionView' : 'routinesView');
+        }
+
+        // shows a short message at the bottom of the screen for a few seconds
+        let toastTimer = null;
+        function showToast(text) {
+            const toast = document.getElementById('toast');
+            toast.textContent = text;
+            toast.hidden = false;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.hidden = true, 4000);
+        }
+
         // ── Activity suggestions ────────────────────────────────────────────────
         // The names suggested when the user types the name of an activity. They can be changed in the settings.
 
@@ -563,7 +800,7 @@
         }
 
         function saveActivitySuggestions() {
-            localStorage.setItem(ACTIVITY_SUGGESTIONS_KEY, JSON.stringify(activitySuggestions));
+            save(ACTIVITY_SUGGESTIONS_KEY, activitySuggestions);
             showActivityNames();
         }
 
@@ -634,7 +871,7 @@
                 }
                 saveActivitySuggestions();
                 showName(); // the old name again if the new one is blank
-                // check whether we're renaming a suggestion, and if so offer to rename that activity in routines that use it.
+                // check whether we're renaming a suggestion, and if so offer to rename that activity in routines and sessions that use it.
                 if (newName && newName !== oldName) {
                     offerToRenameActivity(oldName, newName);
                 }
@@ -656,20 +893,37 @@
             return row;
         }
 
-        // after a suggestion was renamed: asks whether to rename the activity in the routines that use it too
+        // after a suggestion was renamed: asks whether to rename the activity in the routines and sessions that use it too
         function offerToRenameActivity(oldName, newName) {
-            const isUsedIn = routine => routine.activities.some(({ name }) => isSameName(name, oldName));
-            const count = routines.filter(isUsedIn).length;
-            if (count === 0 ||
-                !confirm(`Also rename "${oldName}" to "${newName}" in ${count === 1 ? '1 routine' : `${count} routines`}?`)) {
+            const isUsedIn = ({ activities }) => activities.some(({ name }) => isSameName(name, oldName));
+            const allSessions = currentSession ? [...sessions, currentSession] : sessions;
+            const routineCount = routines.filter(isUsedIn).length;
+            const sessionCount = allSessions.filter(isUsedIn).length;
+            const places = [];
+            if (routineCount > 0) {
+                places.push(routineCount === 1 ? '1 routine' : `${routineCount} routines`);
+            }
+            if (sessionCount > 0) {
+                places.push(sessionCount === 1 ? '1 session' : `${sessionCount} sessions`);
+            }
+            if (places.length === 0 || !confirm(`Also rename "${oldName}" to "${newName}" in ${places.join(' and ')}?`)) {
                 return;
             }
-            routines.flatMap(({ activities }) => activities).forEach(activity => {
+            [...routines, ...allSessions].flatMap(({ activities }) => activities).forEach(activity => {
                 if (isSameName(activity.name, oldName)) {
                     activity.name = newName;
                 }
             });
-            saveRoutines();
+            if (routineCount > 0) {
+                saveRoutines();
+            }
+            if (sessionCount > 0) {
+                save(SESSIONS_KEY, sessions);
+                if (currentSession) {
+                    saveCurrentSession();
+                    showSession();
+                }
+            }
             // and in the routine being edited, as saving that would otherwise bring back the old name
             document.querySelectorAll('#activityRows .activity-name').forEach(input => {
                 if (isSameName(cleanUpName(input.value), oldName)) {
@@ -716,7 +970,7 @@
         }
 
         function saveRoutines() {
-            localStorage.setItem(ROUTINES_KEY, JSON.stringify(routines));
+            save(ROUTINES_KEY, routines);
             showRoutines();
         }
 
@@ -765,9 +1019,13 @@
             editButton.setAttribute('aria-label', `Edit ${routine.name}`);
             editButton.onclick = () => openRoutineEditor(routine);
 
+            const startButton = createText('button', 'solid-btn', 'Start');
+            startButton.setAttribute('aria-label', `Start ${routine.name}`);
+            startButton.onclick = () => startSession(routine.activities);
+
             const row = document.createElement('li');
             row.className = 'routine-row';
-            row.append(text, editButton);
+            row.append(text, editButton, startButton);
             return row;
         }
 
@@ -782,11 +1040,7 @@
             showStartFrom();
             fillActivityRows(routine?.activities ?? []);
             document.getElementById('deleteRoutineBtn').hidden = !routine;
-            document.getElementById('routinesView').hidden = true;
-            document.getElementById('routineEditor').hidden = false;
-            // not the first text box, as that would open the keyboard on phones, which hides half of the form
-            document.getElementById('routineEditorHeading').focus();
-            window.scrollTo(0, 0);
+            showPracticeView('routineEditor');
         }
 
         // shows the "Start from" dropdown for a new routine, unless there are no routines to start from
@@ -823,14 +1077,6 @@
                 addActivityRow();
             }
             document.getElementById('routineError').hidden = true;
-        }
-
-        // goes back to the list of routines, without saving
-        function closeRoutineEditor() {
-            document.getElementById('routineEditor').hidden = true;
-            document.getElementById('routinesView').hidden = false;
-            document.getElementById('routinesHeading').focus();
-            window.scrollTo(0, 0);
         }
 
         // adds a row to the end of the form, for the given activity or a new one, and returns it
@@ -911,7 +1157,7 @@
                 routines.push(routine);
             }
             saveRoutines();
-            closeRoutineEditor();
+            showPracticeStart();
         }
 
         // called by the routine editor Delete button
@@ -924,7 +1170,215 @@
                 routines = routines.filter(({ id }) => id !== editedRoutineId);
                 saveRoutines();
             }
-            closeRoutineEditor();
+            showPracticeStart();
+        }
+
+        // ── Sessions ────────────────────────────────────────────────────────
+        // There is at most one session in progress. It's saved on every change, so that it's still there after closing the
+        // browser. When it's finished, it moves to the list of sessions.
+
+        const MAX_SECONDS = 24 * 60 * 60; // for one activity in a session
+
+        let sessions = loadSessions();
+        let currentSession = loadCurrentSession(); // null if there is none
+        let openedActivity = null; // the activity in the current session whose details are shown, or null
+        showPracticeStart();
+
+        function loadSessions() {
+            return loadSaved(SESSIONS_KEY, value => Array.isArray(value) &&
+                value.every(session => isSession(session) && isDateText(session.end)), []);
+        }
+
+        function loadCurrentSession() {
+            return loadSaved(CURRENT_SESSION_KEY, value => value === null || isSession(value), null);
+        }
+
+        function isSession(value) {
+            return isName(value?.id) && isDateText(value.start) && typeof value.notes === 'string' &&
+                Array.isArray(value.activities) && value.activities.every(activity =>
+                    isName(activity?.name) && typeof activity.notes === 'string' &&
+                    Number.isInteger(activity.plannedMinutes) && activity.plannedMinutes >= 0 && activity.plannedMinutes <= MAX_ACTIVITY_MINUTES &&
+                    Number.isInteger(activity.seconds) && activity.seconds >= 0 && activity.seconds <= MAX_SECONDS);
+        }
+
+        function isDateText(value) {
+            return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+        }
+
+        // returns whether that worked, see save()
+        function saveCurrentSession() {
+            return save(CURRENT_SESSION_KEY, currentSession);
+        }
+
+        // called by the Start buttons, with the activities of a routine, or none to start without one
+        function startSession(activities) {
+            currentSession = {
+                id: crypto.randomUUID(),
+                start: new Date().toISOString(),
+                notes: '',
+                activities: activities.map(({ name, minutes }) => ({ name, plannedMinutes: minutes, seconds: 0, notes: '' }))
+            };
+            openedActivity = null;
+            document.getElementById('newActivity').value = ''; // may be left from the previous session
+            saveCurrentSession();
+            showPracticeStart();
+        }
+
+        // fills in the current session
+        function showSession() {
+            document.getElementById('sessionActivities').replaceChildren(...currentSession.activities.map(createSessionActivity));
+            document.getElementById('sessionNotes').value = currentSession.notes;
+            document.getElementById('sessionError').hidden = true;
+            showSessionInfo();
+        }
+
+        // the total time practiced in a session, in whole minutes
+        function getSessionMinutes(session) {
+            return Math.round(session.activities.reduce((sum, { seconds }) => sum + seconds, 0) / 60);
+        }
+
+        function formatDay(date) {
+            const isThisYear = date.getFullYear() === new Date().getFullYear();
+            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: isThisYear ? undefined : 'numeric' });
+        }
+
+        // shows when the session started, with the day if that isn't today, and the total time so far
+        function showSessionInfo() {
+            const start = new Date(currentSession.start);
+            const day = start.toDateString() === new Date().toDateString() ? '' : `on ${formatDay(start)} `;
+            const time = start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            document.getElementById('sessionInfo').textContent =
+                `Started ${day}at ${time} · ${formatMinutes(getSessionMinutes(currentSession))} practiced`;
+        }
+
+        // creates the list item for an activity in the current session
+        function createSessionActivity(activity) {
+            const item = document.getElementById('sessionActivityTemplate').content.firstElementChild.cloneNode(true);
+            const isOpen = activity === openedActivity;
+
+            // the row that is always shown: the name, the minutes practiced, the planned minutes, and a remove button
+            item.querySelector('.session-name').textContent = activity.name;
+            const preview = item.querySelector('.session-preview');
+            preview.textContent = activity.notes;
+            preview.hidden = isOpen || !activity.notes.trim();
+            const toggle = item.querySelector('.session-toggle');
+            toggle.setAttribute('aria-expanded', isOpen);
+            toggle.onclick = () => {
+                openedActivity = isOpen ? null : activity;
+                showSession();
+                // the button was replaced, so give the new one the keyboard focus
+                document.querySelectorAll('.session-toggle')[currentSession.activities.indexOf(activity)].focus();
+            };
+            const minutesInput = item.querySelector('.activity-minutes');
+            const showMinutes = () => minutesInput.value = Math.round(activity.seconds / 60) || ''; // empty instead of 0
+            showMinutes();
+            minutesInput.setAttribute('aria-label', `Minutes practiced: ${activity.name}`);
+            minutesInput.oninput = () => {
+                const minutes = Math.round(Number(minutesInput.value));
+                activity.seconds = Math.min(Math.max(minutes, 0), MAX_ACTIVITY_MINUTES) * 60;
+                document.getElementById('sessionError').hidden = true;
+                saveCurrentSession();
+                showSessionInfo();
+            };
+            minutesInput.onchange = showMinutes; // shows the number that was saved, if the typed one wasn't allowed
+            item.querySelector('.session-planned').textContent = activity.plannedMinutes ? `/ ${activity.plannedMinutes} min` : 'min';
+            const removeButton = item.querySelector('.remove-activity-btn');
+            removeButton.title = `Remove ${activity.name}`;
+            removeButton.setAttribute('aria-label', removeButton.title);
+            removeButton.onclick = () => removeSessionActivity(activity);
+
+            // the details, which are only shown after clicking the name
+            item.querySelector('.session-details').hidden = !isOpen;
+            const lastTime = item.querySelector('.last-time');
+            const lastNotes = isOpen ? findLastNotes(activity.name) : null;
+            lastTime.hidden = !lastNotes;
+            if (lastNotes) {
+                lastTime.textContent = `Last time (${formatDay(new Date(lastNotes.start))}): ${lastNotes.notes}`;
+            }
+            const notesInput = item.querySelector('textarea');
+            notesInput.value = activity.notes;
+            notesInput.setAttribute('aria-label', `Notes: ${activity.name}`);
+            notesInput.oninput = () => {
+                activity.notes = notesInput.value;
+                saveCurrentSession();
+            };
+            return item;
+        }
+
+        // finds the newest notes for an activity in the finished sessions, or null if there are none
+        function findLastNotes(activityName) {
+            let last = null;
+            sessions.forEach(({ start, activities }) => {
+                const activity = activities.find(({ name, notes }) => isSameName(name, activityName) && notes.trim());
+                if (activity && (!last || Date.parse(start) > Date.parse(last.start))) {
+                    last = { start, notes: activity.notes.trim() };
+                }
+            });
+            return last;
+        }
+
+        // called by the form below the activities. The new activity is only in this session, not in the routine.
+        function addSessionActivity() {
+            const input = document.getElementById('newActivity');
+            const name = cleanUpName(input.value);
+            if (!name) {
+                return;
+            }
+            input.value = '';
+            openedActivity = { name, plannedMinutes: 0, seconds: 0, notes: '' };
+            currentSession.activities.push(openedActivity);
+            saveCurrentSession();
+            addActivitySuggestion(name);
+            showSession();
+        }
+
+        // called by the ✕ buttons. Only asks if there is something to lose.
+        function removeSessionActivity(activity) {
+            if ((activity.seconds > 0 || activity.notes.trim()) &&
+                !confirm(`Are you sure you want to remove "${activity.name}" from this session, with its time and notes?`)) {
+                return;
+            }
+            currentSession.activities = currentSession.activities.filter(other => other !== activity);
+            saveCurrentSession();
+            showSession();
+            // the button is gone, so move the keyboard focus, but without scrolling, as the user may want to remove more
+            document.getElementById('sessionHeading').focus({ preventScroll: true });
+        }
+
+        // called by the Finish button: moves the current session to the finished ones
+        function finishSession() {
+            const minutes = getSessionMinutes(currentSession);
+            document.getElementById('sessionError').hidden = minutes > 0;
+            if (minutes === 0) {
+                return;
+            }
+            // Load the sessions again first, in case this browser tab was asleep while another one saved something.
+            // Without the current one, in case that is where it was finished.
+            sessions = loadSessions().filter(({ id }) => id !== currentSession.id);
+            sessions.push({ ...currentSession, end: new Date().toISOString() });
+            if (!save(SESSIONS_KEY, sessions)) {
+                sessions.pop(); // it's still the current session, so nothing is lost
+                return;
+            }
+            closeSession();
+            showToast(`Session saved: ${formatMinutes(minutes)}`);
+        }
+
+        // called by the Discard button. Only asks if there is something to lose.
+        function discardSession() {
+            const hasContent = currentSession.notes.trim() ||
+                currentSession.activities.some(({ seconds, notes }) => seconds > 0 || notes.trim());
+            if (!hasContent || confirm('Are you sure you want to discard this session? This cannot be undone.')) {
+                closeSession();
+            }
+        }
+
+        // after finishing or discarding the current session: goes back to the list of routines
+        function closeSession() {
+            currentSession = null;
+            openedActivity = null;
+            saveCurrentSession();
+            showPracticeStart();
         }
     </script>
 </body>
