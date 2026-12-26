@@ -43,16 +43,20 @@ Practice tab:
 - There are also notes for the whole session.
 - There is at most one unfinished session. The Practice tab shows it instead of the routines until it's finished or discarded, also after closing the browser. It's saved on every change, so there is no Save button.
 - A session needs at least one minute of practice to be finished, as forgetting to enter the time is a likely mistake. Activities at 0 minutes are saved too, to show what was skipped.
-- Editing an old session uses the same screen. Any session can be saved as a routine.
+- Logging an earlier session, or changing or deleting a finished one, uses a form in the Review tab instead of the step-by-step screen, as the user already knows what they did. It shows all activities at once, without timers. Clicking a session in the list opens it.
+    - For an earlier session, choosing a routine fills in the planned minutes as the time practiced, so that users only change what was different.
+    - The end isn't asked for an earlier session, but worked out from the start and the minutes. Only the total of the activities is shown as time practiced, never the time between start and end.
 
 Review tab:
 
+- The sessions are listed by day, the newest first, with the total for each day. For now it lists all of them. The week, month and year of step 7 should limit that, as thousands of sessions would be slow to show.
 - One screen with Week, Month and Year. Month is a calendar shaded by minutes, and Week and Year are bar charts.
 - Below it are the total time, the days practiced, the average per practice day, the time per activity, and the sessions. Clicking a day shows only its sessions, and clicking an activity shows all of its notes.
 - No streaks, as they punish days of rest.
 
 Left out on purpose:
 
+- Saving a session as a routine. Starting a new routine from an existing one covers most of the uses.
 - Totals per piece. Pieces are only mentioned in the notes. Users who want more can export their log and analyze it elsewhere.
 - Scheduling, e.g. "Etudes on Tuesday". Might be considered if people ask for it.
 
@@ -75,7 +79,7 @@ Things to watch out for:
 3. [x] Routines: the list with the sample routine, and adding, editing and deleting them. Also suggesting names of activities while typing, and renaming activities in routines.
 4. [x] Sessions: the Start buttons for routines, starting without one, typing minutes and notes, adding and removing activities, finishing and discarding. Also renaming activities in sessions.
 5. [x] Going through a session step by step, timers and the bell. Also a quick way to enter the planned time as the time practiced, for users who don't use the timers.
-6. [ ] Logging an earlier session, changing the start and end of a session (the end is when Finish was clicked, which is wrong if the user forgot to), and a plain list of sessions in the Review tab to open and edit them
+6. [x] Logging an earlier session, changing the start and end of a session (the end is when Finish was clicked, which is wrong if the user forgot to), and a plain list of sessions in the Review tab to open and edit them
 7. [ ] The rest of the Review tab
 8. [ ] The instructions behind the `?` button
 

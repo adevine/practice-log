@@ -185,6 +185,10 @@ export async function openBrowser(test) {
 
         // Clicks the middle of an element. With holdFor, the mouse button is held down for that many milliseconds.
         async click(selector, { holdFor = 0 } = {}) {
+            // wait until everything that is growing or shrinking has stopped, as the click could otherwise miss the element
+            await page.run(() => Promise.all(document.getAnimations()
+                .filter(({ effect }) => effect.getKeyframes().some(({ height }) => height))
+                .map(({ finished }) => finished)).then(() => null));
             const position = await page.run(selector => {
                 const element = document.querySelector(selector);
                 if (!element?.checkVisibility()) {

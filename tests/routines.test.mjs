@@ -308,6 +308,18 @@ test('using two browser tabs', async t => {
     await page.checkEqual('and so are the suggestions', await getSuggestions(page), ['Trills', 'Bowing']);
 });
 
+test('the buttons below the routines', async t => {
+    const page = await openBrowser(t);
+    for (const [width, expected] of [[360, 'New routine / Start without a routine, Log an earlier session'], [393, 'New routine / Start without a routine, Log an earlier session'],
+        [900, 'New routine, Start without a routine, Log an earlier session']]) {
+        await page.setSize(width, 700);
+        await openWithRoutines(page, SHORT);
+        const lines = await page.run(() => [...Map.groupBy(document.querySelectorAll('.start-buttons button'), button => button.getBoundingClientRect().top).values()]
+            .map(buttons => buttons.map(({ textContent }) => textContent).join(', ')).join(' / '));
+        await page.checkEqual(`the lines on a screen of ${width} pixels`, lines, expected);
+    }
+});
+
 test('routines on a phone', async t => {
     const page = await openBrowser(t);
     const long = 'Averyveryveryveryverylongnamewithoutanyspacesinitatallreally';
