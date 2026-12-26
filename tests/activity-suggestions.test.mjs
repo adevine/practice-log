@@ -8,9 +8,12 @@ const DEFAULTS = ['Warm-up', 'Scales', 'Etudes', 'New Songs', 'Review Songs', 'E
 const nameBox = number => `#suggestionList li:nth-child(${number}) input`;
 const deleteButton = number => `#suggestionList li:nth-child(${number}) button`;
 
-// Opens the page with the given suggestions, or none saved yet, and then the settings
+// How a list of names is saved
+const toSaved = names => ({ activitySuggestions: names.map(name => ({ name })) });
+
+// Opens the page with the given names as suggestions, or none saved yet, and then the settings
 async function openSettingsWith(page, suggestions) {
-    await page.openWith(suggestions ? { activitySuggestions: JSON.stringify(suggestions) } : {});
+    await page.openWith(suggestions ? { activitySuggestions: JSON.stringify(toSaved(suggestions)) } : {});
     await page.click('#settingsBtn');
 }
 
@@ -19,7 +22,7 @@ const getSaved = page => page.run(() => JSON.parse(localStorage.getItem('practic
 
 // Checks both what is shown and what is saved
 async function checkSuggestions(page, name, expected) {
-    await page.checkEqual(name, { shown: await getShown(page), saved: await getSaved(page) }, { shown: expected, saved: expected });
+    await page.checkEqual(name, { shown: await getShown(page), saved: await getSaved(page) }, { shown: expected, saved: toSaved(expected) });
 }
 
 test('the default suggestions', async t => {
@@ -54,7 +57,7 @@ test('adding suggestions', async t => {
     await page.type('#newSuggestion', 'Bowing');
     await page.click('#closeSettingsBtn');
     await page.checkEqual('Done closes the settings', await page.isShown('#settingsDialog'), false);
-    await page.checkEqual('and adds what was typed', await getSaved(page), ['Scales', 'Shifting exercises', 'Vibrato', 'Bowing']);
+    await page.checkEqual('and adds what was typed', await getSaved(page), toSaved(['Scales', 'Shifting exercises', 'Vibrato', 'Bowing']));
 
     await page.run(() => addActivitySuggestion('<img src=x onerror="window.isHacked = true">'));
     await page.click('#settingsBtn');
@@ -82,7 +85,7 @@ test('renaming suggestions', async t => {
     await checkSuggestions(page, 'a delete button works right after typing', ['Arpeggios']);
     await page.type(nameBox(1), 'Trills');
     await page.click('#closeSettingsBtn');
-    await page.checkEqual('and so does Done', [await page.isShown('#settingsDialog'), await getSaved(page)], [false, ['Trills']]);
+    await page.checkEqual('and so does Done', [await page.isShown('#settingsDialog'), await getSaved(page)], [false, toSaved(['Trills'])]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
@@ -99,7 +102,8 @@ test('deleting suggestions', async t => {
 
 test('saved data', async t => {
     const page = await openBrowser(t);
-    for (const unrecognized of ['not JSON', '{"some":"thing"}', '["Scales",5]', '["  "]', 'null']) {
+    for (const unrecognized of ['not JSON', 'null', '{"some":"thing"}', '[{"name":"Scales"}]', '{"activitySuggestions":["Scales"]}',
+        '{"activitySuggestions":[{"name":"Scales"},null]}', '{"activitySuggestions":[{"name":"  "}]}']) {
         await page.openWith({ activitySuggestions: unrecognized });
         await page.click('#settingsBtn');
         await page.checkEqual(`the defaults are used instead of ${unrecognized}`, await getShown(page), DEFAULTS);
@@ -117,8 +121,17 @@ test('saved data', async t => {
     await page.click('#settingsBtn');
     await page.click(deleteButton(1));
     const { 'practiceLog.activitySuggestions': ours, ...others } = await page.run(() => ({ ...localStorage }));
-    await page.checkEqual('ours is saved', JSON.parse(ours), DEFAULTS.slice(1));
+    await page.checkEqual('ours is saved', JSON.parse(ours), toSaved(DEFAULTS.slice(1)));
     await page.checkEqual('the data of the other apps isn\'t changed', others, otherApps);
+});
+
+test('attributes saved by a newer version of the page', async t => {
+    const page = await openBrowser(t);
+    await page.openWith({ activitySuggestions: '{"activitySuggestions":[{"name":"Scales","color":"red"},{"name":"Etudes"}],"other":5}' });
+    await page.click('#settingsBtn');
+    await page.type(nameBox(1), 'Major scales');
+    await page.click(deleteButton(2));
+    await page.checkEqual('they are kept', await getSaved(page), { activitySuggestions: [{ name: 'Major scales', color: 'red' }], other: 5 });
 });
 
 test('the settings on a small phone', async t => {

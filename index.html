@@ -645,15 +645,16 @@
     <script>
         // ── Saved data ──────────────────────────────────────────────────────
         // Everything is saved in localStorage as JSON. All names start with "practiceLog.", as the other apps on
-        // www.alexdevine.com share the same localStorage.
+        // www.alexdevine.com share the same localStorage. Lists are saved inside an object, so that something else can be
+        // saved with them later, without changing the format.
 
-        const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // names of activities, e.g. ["Scales", "Etudes"]
-        const ROUTINES_KEY = 'practiceLog.routines'; // [{ id, name, activities: [{ name, minutes }] }]
-        // Finished sessions: [{ id, start, end, notes, activities: [{ name, plannedMinutes, seconds, notes }] }]
+        const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // { activitySuggestions: [{ name }] }
+        const ROUTINES_KEY = 'practiceLog.routines'; // { routines: [{ id, name, activities: [{ name, minutes }] }] }
+        // Finished sessions: { sessions: [{ id, start, end, notes, activities: [{ name, plannedMinutes, seconds, notes }] }] }
         // The start and end are texts like "2026-12-25T16:30:00.000Z". plannedMinutes is 0 for activities that weren't in the
         // routine, and seconds is the time practiced, which is 0 for skipped activities.
         const SESSIONS_KEY = 'practiceLog.sessions';
-        const CURRENT_SESSION_KEY = 'practiceLog.currentSession'; // the session in progress, the same but without an end
+        const CURRENT_SESSION_KEY = 'practiceLog.currentSession'; // the session in progress, like one in the list but without an end
 
         // Returns what is saved under a key, or the default if there is nothing yet. If isValid() doesn't recognize what is
         // saved, that is kept under another name instead of being overwritten the next time something is saved.
@@ -685,6 +686,19 @@
             }
             document.getElementById('saveError').hidden = isSaved;
             return isSaved;
+        }
+
+        // Returns the list with the given name from the object saved under a key, or the default list, see loadSaved()
+        function loadList(key, listName, isValidItem, defaultList) {
+            const isValid = value => Array.isArray(value?.[listName]) && value[listName].every(isValidItem);
+            return loadSaved(key, isValid, { [listName]: defaultList })[listName];
+        }
+
+        // Saves a list inside an object. Anything else in that object is kept, as a newer version of the page may have saved
+        // it there. Returns whether that worked, see save().
+        function saveList(key, listName, list) {
+            const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
+            return save(key, { ...loadSaved(key, isObject, {}), [listName]: list });
         }
 
         // When something is saved in another browser tab, use it here too. Otherwise the next save in this tab would undo it.
@@ -778,15 +792,12 @@
         showActivityNames();
 
         function loadActivitySuggestions() {
-            return loadSaved(ACTIVITY_SUGGESTIONS_KEY, isListOfNames, [...DEFAULT_ACTIVITY_SUGGESTIONS]);
+            return loadList(ACTIVITY_SUGGESTIONS_KEY, 'activitySuggestions', suggestion => isName(suggestion?.name),
+                DEFAULT_ACTIVITY_SUGGESTIONS.map(name => ({ name })));
         }
 
         function isName(value) {
             return typeof value === 'string' && value.trim() !== '';
-        }
-
-        function isListOfNames(value) {
-            return Array.isArray(value) && value.every(isName);
         }
 
         // removes spaces around a name, and double spaces inside it
@@ -800,20 +811,20 @@
         }
 
         function saveActivitySuggestions() {
-            save(ACTIVITY_SUGGESTIONS_KEY, activitySuggestions);
+            saveList(ACTIVITY_SUGGESTIONS_KEY, 'activitySuggestions', activitySuggestions);
             showActivityNames();
         }
 
         // updates the names that the browser suggests while typing the name of an activity
         function showActivityNames() {
-            document.getElementById('activityNames').replaceChildren(...activitySuggestions.map(name => new Option(name)));
+            document.getElementById('activityNames').replaceChildren(...activitySuggestions.map(({ name }) => new Option(name)));
         }
 
         // Adds a name to the suggestions, unless it's blank or already one of them
         function addActivitySuggestion(name) {
             name = cleanUpName(name);
-            if (name && !activitySuggestions.some(suggestion => isSameName(suggestion, name))) {
-                activitySuggestions.push(name);
+            if (name && !activitySuggestions.some(suggestion => isSameName(suggestion.name, name))) {
+                activitySuggestions.push({ name });
                 saveActivitySuggestions();
             }
         }
@@ -832,7 +843,7 @@
         }
 
         // creates the row for a suggestion in the settings: its name, which can be changed, and a delete button
-        function createSuggestionRow(name) {
+        function createSuggestionRow(suggestion) {
             const row = document.createElement('li');
             row.className = 'suggestion-row';
 
@@ -840,7 +851,6 @@
             input.type = 'text';
             input.maxLength = 60;
             input.autocomplete = 'off';
-            input.value = name;
             input.setAttribute('aria-label', 'Suggestion');
 
             const deleteButton = document.createElement('button');
@@ -848,26 +858,27 @@
             deleteButton.textContent = '✕';
 
             const showName = () => {
-                input.value = name;
-                deleteButton.title = `Delete ${name}`;
+                input.value = suggestion.name;
+                deleteButton.title = `Delete ${suggestion.name}`;
                 deleteButton.setAttribute('aria-label', deleteButton.title);
             };
             showName();
+            const removeSuggestion = () => {
+                activitySuggestions = activitySuggestions.filter(other => other !== suggestion);
+                row.remove();
+            };
 
             // when the user is done changing the name. Only this row is updated, instead of showing the whole list again.
             // Otherwise clicking a button right after typing wouldn't work, as the button would be replaced during the click.
             input.onchange = () => {
-                const oldName = name;
+                const oldName = suggestion.name;
                 const newName = cleanUpName(input.value);
-                const index = activitySuggestions.indexOf(name);
-                const isAlreadyListed = activitySuggestions.some((other, i) => i !== index && isSameName(other, newName));
+                const isAlreadyListed = activitySuggestions.some(other => other !== suggestion && isSameName(other.name, newName));
                 if (isAlreadyListed) {
                     // e.g. "Etude" was changed to "Etudes", which is there too, so only one of them is needed
-                    activitySuggestions.splice(index, 1);
-                    row.remove();
+                    removeSuggestion();
                 } else if (newName) {
-                    activitySuggestions[index] = newName;
-                    name = newName;
+                    suggestion.name = newName;
                 }
                 saveActivitySuggestions();
                 showName(); // the old name again if the new one is blank
@@ -884,9 +895,8 @@
             deleteButton.onclick = () => {
                 // keep the keyboard focus in the list
                 (row.nextElementSibling ?? row.previousElementSibling)?.querySelector('button').focus();
-                activitySuggestions.splice(activitySuggestions.indexOf(name), 1);
+                removeSuggestion();
                 saveActivitySuggestions();
-                row.remove();
             };
 
             row.append(input, deleteButton);
@@ -918,7 +928,7 @@
                 saveRoutines();
             }
             if (sessionCount > 0) {
-                save(SESSIONS_KEY, sessions);
+                saveSessions();
                 if (currentSession) {
                     saveCurrentSession();
                     showSession();
@@ -959,18 +969,17 @@
         showRoutines();
 
         function loadRoutines() {
-            return loadSaved(ROUTINES_KEY, isListOfRoutines, [structuredClone(SAMPLE_ROUTINE)]);
+            return loadList(ROUTINES_KEY, 'routines', isRoutine, [structuredClone(SAMPLE_ROUTINE)]);
         }
 
-        function isListOfRoutines(value) {
-            return Array.isArray(value) && value.every(routine =>
-                isName(routine?.id) && isName(routine.name) && Array.isArray(routine.activities) &&
-                routine.activities.every(activity => isName(activity?.name) && Number.isInteger(activity.minutes) &&
-                    activity.minutes >= 1 && activity.minutes <= MAX_ACTIVITY_MINUTES));
+        function isRoutine(value) {
+            return isName(value?.id) && isName(value.name) && Array.isArray(value.activities) &&
+                value.activities.every(activity => isName(activity?.name) && Number.isInteger(activity.minutes) &&
+                    activity.minutes >= 1 && activity.minutes <= MAX_ACTIVITY_MINUTES);
         }
 
         function saveRoutines() {
-            save(ROUTINES_KEY, routines);
+            saveList(ROUTINES_KEY, 'routines', routines);
             showRoutines();
         }
 
@@ -1185,8 +1194,7 @@
         showPracticeStart();
 
         function loadSessions() {
-            return loadSaved(SESSIONS_KEY, value => Array.isArray(value) &&
-                value.every(session => isSession(session) && isDateText(session.end)), []);
+            return loadList(SESSIONS_KEY, 'sessions', session => isSession(session) && isDateText(session.end), []);
         }
 
         function loadCurrentSession() {
@@ -1203,6 +1211,11 @@
 
         function isDateText(value) {
             return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+        }
+
+        // returns whether that worked, see save()
+        function saveSessions() {
+            return saveList(SESSIONS_KEY, 'sessions', sessions);
         }
 
         // returns whether that worked, see save()
@@ -1356,7 +1369,7 @@
             // Without the current one, in case that is where it was finished.
             sessions = loadSessions().filter(({ id }) => id !== currentSession.id);
             sessions.push({ ...currentSession, end: new Date().toISOString() });
-            if (!save(SESSIONS_KEY, sessions)) {
+            if (!saveSessions()) {
                 sessions.pop(); // it's still the current session, so nothing is lost
                 return;
             }

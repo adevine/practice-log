@@ -9,13 +9,15 @@ const createActivity = (name, plannedMinutes, minutes = 0, notes = '') => ({ nam
 const createSession = (id, start, activities, notes = '') => ({ id, start, notes, activities });
 const createFinished = (id, start, activities) => ({ ...createSession(id, start, activities), end: start });
 
-const open = (page, savedData = {}) => page.openWith(Object.fromEntries(
-    Object.entries({ routines: [ROUTINE], ...savedData }).map(([key, value]) => [key, JSON.stringify(value)])));
+// Opens the page with the given data. Lists are saved inside an object, e.g. { sessions: [...] }.
+const open = (page, savedData = {}) => page.openWith(Object.fromEntries(Object.entries({ routines: [ROUTINE], ...savedData })
+    .map(([key, value]) => [key, JSON.stringify(Array.isArray(value) ? { [key]: value } : value)])));
 
 const START_BUTTON = '#routineList .solid-btn';
 const inActivity = (number, selector) => `#sessionActivities > li:nth-child(${number}) ${selector}`;
 
 const getSaved = (page, key) => page.run(key => JSON.parse(localStorage.getItem('practiceLog.' + key)), key);
+const getSavedList = async (page, key) => (await getSaved(page, key))[key];
 const isInSession = async page => [await page.isShown('#sessionView'), await page.isShown('#routinesView')].join() === 'true,false';
 const getShownNames = page => page.run(() => [...document.querySelectorAll('.session-name')].map(({ textContent }) => textContent));
 const getValue = (page, selector) => page.run(selector => document.querySelector(selector).value, selector);
@@ -48,14 +50,14 @@ test('a session with a routine', async t => {
     await page.click('#finishSessionBtn');
     await page.checkEqual('Finish goes back to the routines', await isInSession(page), false);
     await page.checkEqual('with a message', [await page.isShown('#toast'), await page.text('#toast')], [true, 'Session saved: 7 min']);
-    const [{ id, start, end, ...saved }, ...others] = await getSaved(page, 'sessions');
+    const [{ id, start, end, ...saved }, ...others] = await getSavedList(page, 'sessions');
     await page.checkEqual('it is saved, also the skipped activity', [saved, others], [{
         notes: 'Out of tune today',
         activities: [createActivity('Scales', 5, 7, 'G major\nSlowly'), createActivity('Etudes', 10)]
     }, []]);
     await page.check('with an id and times', id.length > 10 && Date.now() - Date.parse(start) < 60000 && Date.parse(end) > Date.parse(start), { id, start, end });
     await page.checkEqual('there is no current session any more', await getSaved(page, 'currentSession'), null);
-    await page.checkEqual('the routine isn\'t changed', await getSaved(page, 'routines'), [ROUTINE]);
+    await page.checkEqual('the routine isn\'t changed', await getSavedList(page, 'routines'), [ROUTINE]);
     await page.reload();
     await page.checkEqual('also after a reload', await isInSession(page), false);
     await page.checkEqual('there are no errors in the page', page.errors, []);
@@ -88,7 +90,7 @@ test('adding and removing activities', async t => {
     await page.checkEqual('they have no planned time', await page.text(inActivity(1, '.session-planned')), 'min');
     await page.checkEqual('the details of the last one are open', [await page.isShown(inActivity(1, '.session-details')),
         await page.isShown(inActivity(2, '.session-details'))], [false, true]);
-    await page.checkEqual('new names are suggested from now on', (await getSaved(page, 'activitySuggestions')).at(-1), 'Vibrato');
+    await page.checkEqual('new names are suggested from now on', (await getSavedList(page, 'activitySuggestions')).at(-1), { name: 'Vibrato' });
 
     await page.click(inActivity(2, '.remove-activity-btn'));
     await page.checkEqual('an empty one is removed without a question', [await getShownNames(page), page.dialogs], [['Vibrato'], []]);
@@ -161,7 +163,7 @@ test('discarding a session', async t => {
 test('renaming an activity', async t => {
     const page = await openBrowser(t);
     await open(page, {
-        activitySuggestions: ['Scales'],
+        activitySuggestions: [{ name: 'Scales' }],
         sessions: [createFinished('1', '2025-03-05T12:00:00.000Z', [createActivity('scales', 5, 5)]), createFinished('2', '2025-03-05T12:00:00.000Z', [createActivity('Etudes', 5, 5)])],
         currentSession: createSession('3', new Date().toISOString(), [createActivity('Scales', 5)])
     });
@@ -170,7 +172,7 @@ test('renaming an activity', async t => {
     await page.pressEnter();
     await page.click('#closeSettingsBtn');
     await page.checkEqual('it asks about routines and sessions', page.dialogs, ['Also rename "Scales" to "Major scales" in 1 routine and 2 sessions?']);
-    await page.checkEqual('finished sessions are changed', (await getSaved(page, 'sessions')).map(({ activities }) => activities[0].name), ['Major scales', 'Etudes']);
+    await page.checkEqual('finished sessions are changed', (await getSavedList(page, 'sessions')).map(({ activities }) => activities[0].name), ['Major scales', 'Etudes']);
     await page.checkEqual('and the current one', [(await getSaved(page, 'currentSession')).activities[0].name, await getShownNames(page)], ['Major scales', ['Major scales']]);
 });
 
@@ -186,7 +188,7 @@ test('saved data', async t => {
         await open(page, { currentSession: unrecognized, sessions: [{ ...good, end: 5 }] });
         await page.checkEqual(`${JSON.stringify(unrecognized)} isn't used, but kept`, [await isInSession(page), await getSaved(page, 'currentSession.unrecognized')], [false, unrecognized]);
     }
-    await page.checkEqual('sessions without a good end aren\'t used either', [await page.run(() => sessions), (await getSaved(page, 'sessions.unrecognized')).length], [[], 1]);
+    await page.checkEqual('sessions without a good end aren\'t used either', [await page.run(() => sessions), (await getSaved(page, 'sessions.unrecognized')).sessions.length], [[], 1]);
 
     const html = '<img src=x onerror="window.isHacked = true">';
     await open(page, {
@@ -211,7 +213,7 @@ test('when the browser\'s storage is full', async t => {
     await page.checkEqual('there is a message, and the session stays open', [await page.isShown('#saveError'), await isInSession(page)], [true, true]);
     await page.run(() => Storage.prototype.setItem = window.originalSetItem);
     await page.click('#finishSessionBtn');
-    await page.checkEqual('it can be finished once there is room', [await page.isShown('#saveError'), await isInSession(page), (await getSaved(page, 'sessions')).length], [false, false, 1]);
+    await page.checkEqual('it can be finished once there is room', [await page.isShown('#saveError'), await isInSession(page), (await getSavedList(page, 'sessions')).length], [false, false, 1]);
 });
 
 test('using two browser tabs', async t => {
@@ -220,9 +222,13 @@ test('using two browser tabs', async t => {
     await open(page);
     await page.saveInOtherTab('currentSession', session);
     await page.checkEqual('a session started there is shown', await getShownNames(page), ['Scales']);
-    await page.saveInOtherTab('sessions', [createFinished('1', session.start, session.activities), createFinished('0', session.start, session.activities)]);
+    await page.saveInOtherTab('sessions', {
+        sessions: [createFinished('1', session.start, session.activities), createFinished('0', session.start, session.activities)],
+        other: 5
+    });
     await page.click('#finishSessionBtn');
-    await page.checkEqual('finishing it twice saves it once, and keeps the others', (await getSaved(page, 'sessions')).map(({ id }) => id), ['0', '1']);
+    await page.checkEqual('finishing it twice saves it once, and keeps the others', (await getSavedList(page, 'sessions')).map(({ id }) => id), ['0', '1']);
+    await page.checkEqual('with anything else saved next to them', (await getSaved(page, 'sessions')).other, 5);
 
     await page.click('#newRoutineBtn');
     await page.type('#routineName', 'Typing');

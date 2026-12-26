@@ -49,7 +49,7 @@ Left out on purpose:
 
 ## Notes for the next steps
 
-The format of the saved data is described at the top of the script. Load it with `loadSaved`, which checks it first, and save it with `save`, which shows a message if the storage is full.
+The format of the saved data is described at the top of the script. Load it with `loadSaved`, which checks it first, and save it with `save`, which shows a message if the storage is full. For lists, use `loadList` and `saveList`: they are saved inside an object, e.g. `{ sessions: [...] }`, so that something can be added next to them later, such as the ids of deleted sessions for Google Drive syncing. `saveList` keeps anything in that object that it doesn't know. For the same reason, the items of a list are objects too, even the activity suggestions, which only have a name.
 
 Things to watch out for:
 
