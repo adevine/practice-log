@@ -35,6 +35,9 @@ Practice tab:
     - A running timer goes on when the page is closed, as phones often close pages in the background. It counts up to 24 hours.
 - Activities can be added during a session, without changing the routine. Only those can be removed. The others can only be skipped, as removing them felt like editing a document.
 - When an activity reaches its planned time, a bell rings and the timer keeps counting. It doesn't go on to the next activity. The bell is the same sound file as in practice-roulette.
+- The notes from last time are the newest ones from the same routine, or if it has none, the newest ones from any session. Users may have different routines for the morning and the evening, each with its own "Warm-up". The routine they came from is always shown.
+    - The downside is that newer notes from another routine aren't shown, e.g. for a piece that is practiced in both. If users miss them, add a small link like "Newer notes from Evening".
+- A session keeps the id and name of its routine. The id still works after renaming the routine, and the name after deleting it.
 - There are also notes for the whole session.
 - There is at most one unfinished session. The Practice tab shows it instead of the routines until it's finished or discarded, also after closing the browser. It's saved on every change, so there is no Save button.
 - A session needs at least one minute of practice to be finished, as forgetting to enter the time is a likely mistake. Activities at 0 minutes are saved too, to show what was skipped.
@@ -74,4 +77,7 @@ Things to watch out for:
 7. [ ] The rest of the Review tab
 8. [ ] The instructions behind the `?` button
 
-After that, each with its own plan: export and import, the installable app, and Google Drive syncing. Export should come early, as browsers can delete saved data, and a practice history can't be entered again.
+After that, each with its own plan: export and import, the installable app, moving the finished sessions to IndexedDB, and Google Drive syncing.
+
+- Export should come early, as browsers can delete saved data, and a practice history can't be entered again.
+- localStorage has room for about 5 MB, shared with the sister apps. A session with 5 activities and short notes takes about 0.85 KB, so 3 sessions a day fill it in roughly 5 years, or sooner with long notes. IndexedDB has far more room. Move the sessions there before adding Google Drive syncing, as that builds on how they are saved. Speed isn't the problem: with 10,000 sessions, checking them all takes about 10 ms on a Mac, and `findLastNotes` 2 ms.

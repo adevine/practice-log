@@ -60,6 +60,7 @@ test('a session with a routine', async t => {
     await page.checkEqual('with a message', [await page.isShown('#toast'), await page.text('#toast')], [true, 'Session saved: 7 min']);
     const [{ id, start, end, ...saved }, ...others] = await getSavedList(page, 'sessions');
     await page.checkEqual('it is saved, also the skipped activity', [saved, others], [{
+        routine: { id: 'a', name: 'Short' },
         notes: 'Out of tune today',
         activities: [createActivity('Scales', 5, 7, 'G major\nSlowly'), createActivity('Etudes', 10)]
     }, []]);
@@ -139,7 +140,7 @@ test('adding and removing activities', async t => {
     const page = await openBrowser(t);
     await open(page);
     await page.click('#startEmptyBtn');
-    await page.checkEqual('a session can start without a routine', [await isInSession(page), await getShownNames(page)], [true, []]);
+    await page.checkEqual('a session can start without a routine', [await isInSession(page), await getShownNames(page), (await getSaved(page, 'currentSession')).routine], [true, [], null]);
     await page.type('#newActivity', '  Vibrato ');
     await page.pressEnter();
     await page.type('#newActivity', 'Etudes');
@@ -186,6 +187,37 @@ test('the details of an activity', async t => {
     await page.checkEqual('nothing is shown if there are no notes from before', await page.isShown('.last-time'), false);
 });
 
+test('notes from last time in several routines', async t => {
+    const page = await openBrowser(t);
+    const warmUp = [{ name: 'Warm-up', minutes: 5 }];
+    const createWithRoutine = (id, start, routine, notes) => ({ ...createFinished(id, start, [createActivity('Warm-up', 5, 5, notes)]), routine });
+    const getLastTime = async routineNumber => {
+        await page.click(routineNumber ? `#routineList li:nth-child(${routineNumber}) .solid-btn` : '#startEmptyBtn');
+        if (!routineNumber) {
+            await page.type('#newActivity', 'Warm-up');
+            await page.pressEnter();
+        }
+        const text = await page.text('.last-time');
+        await page.click('#discardSessionBtn');
+        return text;
+    };
+    await open(page, {
+        routines: [{ id: 'm', name: 'Morning A', activities: warmUp }, { id: 'e', name: 'Evening', activities: warmUp }, { id: 'n', name: 'New', activities: warmUp }],
+        sessions: [
+            createWithRoutine('1', '2025-03-02T12:00:00.000Z', { id: 'm', name: 'Morning' }, 'Vibrato'),
+            createWithRoutine('2', '2025-03-01T12:00:00.000Z', { id: 'm', name: 'Morning' }, 'Older'),
+            createWithRoutine('3', '2025-03-03T12:00:00.000Z', { id: 'e', name: 'Evening' }, 'Martele'),
+            createWithRoutine('4', '2025-03-04T12:00:00.000Z', { id: 'x', name: 'Deleted' }, 'String crossing'),
+            createWithRoutine('5', '2025-03-03T12:00:00.000Z', null, 'No routine')
+        ]
+    });
+    await page.checkEqual('the same routine comes first, with its new name', await getLastTime(1), 'Last time (Mar 2, 2025, Morning A): Vibrato');
+    await page.checkEqual('also for another routine', await getLastTime(2), 'Last time (Mar 3, 2025, Evening): Martele');
+    await page.checkEqual('otherwise the newest notes are shown, also from a deleted routine', await getLastTime(3), 'Last time (Mar 4, 2025, Deleted): String crossing');
+    await page.checkEqual('also without a routine', await getLastTime(null), 'Last time (Mar 4, 2025, Deleted): String crossing');
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
 test('discarding a session', async t => {
     const page = await openBrowser(t);
     await open(page);
@@ -226,7 +258,7 @@ test('saved data', async t => {
     await page.check('an older session shows its day', (await page.text('#sessionInfo')).startsWith('Started on Mar 5, 2025 at '), await page.text('#sessionInfo'));
 
     const withActivity = change => ({ ...good, activities: [{ ...good.activities[0], ...change }] });
-    for (const unrecognized of [5, {}, { ...good, start: 'yesterday' }, { ...good, notes: null }, withActivity({ name: '' }),
+    for (const unrecognized of [5, {}, { ...good, start: 'yesterday' }, { ...good, notes: null }, { ...good, routine: 5 }, { ...good, routine: { id: 'a' } }, withActivity({ name: '' }),
         withActivity({ seconds: '60' }), withActivity({ seconds: -1 }), withActivity({ plannedMinutes: 601 }), withActivity({ notes: 5 }),
         withActivity({ status: 'other' }), withActivity({ timerStart: 5 }), { ...good, activities: [1, 2].map(() => ({ ...good.activities[0], timerStart: good.start })) }]) {
         await open(page, { currentSession: unrecognized, sessions: [{ ...good, end: 5 }] });

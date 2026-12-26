@@ -622,7 +622,7 @@
                 <p id="noRoutines" class="help-text" hidden>No routines yet. A routine is a list of activities to practice, with the time for each.</p>
                 <div class="start-buttons">
                     <button id="newRoutineBtn" class="outlined-btn" onclick="openRoutineEditor(null)">New routine</button>
-                    <button id="startEmptyBtn" class="outlined-btn" onclick="startSession([])">Start without a routine</button>
+                    <button id="startEmptyBtn" class="outlined-btn" onclick="startSession(null)">Start without a routine</button>
                 </div>
             </div>
 
@@ -775,9 +775,11 @@
 
         const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // { activitySuggestions: [{ name }] }
         const ROUTINES_KEY = 'practiceLog.routines'; // { routines: [{ id, name, activities: [{ name, minutes }] }] }
-        // Finished sessions: { sessions: [{ id, start, end, notes, activities: [{ name, plannedMinutes, seconds, notes }] }] }
+        // Finished sessions: { sessions: [{ id, start, end, routine: { id, name }, notes,
+        //     activities: [{ name, plannedMinutes, seconds, notes }] }] }
         // The start and end are texts like "2026-12-25T16:30:00.000Z". plannedMinutes is 0 for activities that weren't in the
-        // routine, and seconds is the time practiced, which is 0 for skipped activities.
+        // routine, and seconds is the time practiced, which is 0 for skipped activities. The routine is null for sessions that
+        // were started without one, and missing in the very first ones.
         const SESSIONS_KEY = 'practiceLog.sessions';
         // The session in progress: like one in the list, but without an end. Its activities can also have a status, which is
         // 'done' or 'skipped', and the one whose timer is running has a timerStart, which is a text like the start.
@@ -1160,7 +1162,7 @@
 
             const startButton = createText('button', 'solid-btn', 'Start');
             startButton.setAttribute('aria-label', `Start ${routine.name}`);
-            startButton.onclick = () => startSession(routine.activities);
+            startButton.onclick = () => startSession(routine);
 
             const row = document.createElement('li');
             row.className = 'routine-row';
@@ -1349,7 +1351,8 @@
         }
 
         function isSession(value) {
-            return isName(value?.id) && isDateText(value.start) && typeof value.notes === 'string' &&
+            const isRoutineOrNone = routine => (routine ?? null) === null || (isName(routine.id) && isName(routine.name));
+            return isName(value?.id) && isDateText(value.start) && isRoutineOrNone(value.routine) && typeof value.notes === 'string' &&
                 Array.isArray(value.activities) && value.activities.every(activity =>
                     isName(activity?.name) && typeof activity.notes === 'string' &&
                     Number.isInteger(activity.plannedMinutes) && activity.plannedMinutes >= 0 && activity.plannedMinutes <= MAX_ACTIVITY_MINUTES &&
@@ -1370,13 +1373,14 @@
             return save(CURRENT_SESSION_KEY, currentSession);
         }
 
-        // called by the Start buttons, with the activities of a routine, or none to start without one
-        function startSession(activities) {
+        // called by the Start buttons, with a routine, or null to start without one
+        function startSession(routine) {
             currentSession = {
                 id: crypto.randomUUID(),
                 start: new Date().toISOString(),
+                routine: routine && { id: routine.id, name: routine.name },
                 notes: '',
-                activities: activities.map(({ name, minutes }) => ({ name, plannedMinutes: minutes, seconds: 0, notes: '' }))
+                activities: (routine?.activities ?? []).map(({ name, minutes }) => ({ name, plannedMinutes: minutes, seconds: 0, notes: '' }))
             };
             continueSession();
             document.getElementById('newActivity').value = ''; // may be left from the previous session
@@ -1556,7 +1560,9 @@
             const lastNotes = findLastNotes(activity.name);
             lastTime.hidden = !lastNotes;
             if (lastNotes) {
-                lastTime.textContent = `Last time (${formatDay(new Date(lastNotes.start))}): ${lastNotes.notes}`;
+                const day = formatDay(new Date(lastNotes.start));
+                const from = lastNotes.routine ? `${day}, ${getRoutineName(lastNotes.routine)}` : day;
+                lastTime.textContent = `Last time (${from}): ${lastNotes.notes}`;
             }
             const notesInput = item.querySelector('textarea');
             notesInput.value = activity.notes;
@@ -1766,16 +1772,24 @@
             openActivity(next);
         }
 
-        // finds the newest notes for an activity in the finished sessions, or null if there are none
+        // Finds the last notes for an activity in the finished sessions, or null if there are none. Notes from the same routine
+        // come first, even if they are older: the warm-up in a morning routine may be different from the one in the evening.
         function findLastNotes(activityName) {
-            let last = null;
-            sessions.forEach(({ start, activities }) => {
+            const allNotes = sessions.map(({ start, routine, activities }) => {
                 const activity = activities.find(({ name, notes }) => isSameName(name, activityName) && notes.trim());
-                if (activity && (!last || Date.parse(start) > Date.parse(last.start))) {
-                    last = { start, notes: activity.notes.trim() };
-                }
-            });
-            return last;
+                return { start, routine, notes: activity?.notes.trim() };
+            }).filter(({ notes }) => notes);
+            const routineId = currentSession.routine?.id;
+            const routineNotes = allNotes.filter(({ routine }) => routineId && routine?.id === routineId);
+            const newestFirst = (routineNotes.length > 0 ? routineNotes : allNotes)
+                .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+            return newestFirst[0] ?? null;
+        }
+
+        // the name of the routine that a session was started with. The one saved in the session is only used if the routine was
+        // deleted, as it may have been renamed since.
+        function getRoutineName({ id, name }) {
+            return routines.find(routine => routine.id === id)?.name ?? name;
         }
 
         // called by the form below the activities. The new activity is only in this session, not in the routine.
