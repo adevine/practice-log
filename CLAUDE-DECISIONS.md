@@ -19,11 +19,31 @@ Left out on purpose:
 
 ## Saved data
 
-- The format is described at the top of the script. Load it with `loadSaved`, which checks it first, and save it with `save`, which shows a message if the storage is full.
-- For lists, use `loadList` and `saveList`. They are saved inside an object, e.g. `{ sessions: [...] }`, so that something can be added next to them later, such as the ids of deleted sessions for Google Drive syncing. `saveList` keeps anything in that object that it doesn't know. For the same reason, the items of a list are objects too, even the activity suggestions, which only have a name.
-- The page may be open in two browser tabs, and saving in one must not undo what was saved in the other. This is done with the `storage` event, and by loading the sessions again before changing the list.
-- localStorage has room for about 5 MB, shared with the sister apps. A session with 5 activities and short notes takes about 0.85 KB, so 3 sessions a day fill it in roughly 5 years, or sooner with long notes. So the finished sessions should move to IndexedDB at some point, before Google Drive syncing is added, as that builds on how they are saved.
-- Speed isn't a reason for that: with 10,000 sessions, checking them all takes about 10 ms on a Mac, and `findLastNotes` 2 ms. With 5,000 sessions, showing a year in the Review tab takes 24 ms.
+What is saved where:
+
+- The finished sessions are in IndexedDB, and everything else is in localStorage. The formats are described at the top of the script.
+- localStorage only has room for about 5 MB, shared with the sister apps, which is about 5 years with 3 sessions a day. Once it's full, none of the apps can save anything. The routines, suggestions and current session stay there, as they are small and simpler to save. The current session also changes with every key that is typed, and must be saved even if the page is closed right after.
+- The app has no users except Alex for now, so changes to the formats don't need to work with older saved data: Alex imports a backup file instead. Alex will say when this changes.
+- We don't ask the browser to never delete the data (`navigator.storage.persist()`). Firefox shows a question about it, which would surprise users, and users can still clear it themselves. Backup files and Google Drive syncing protect it better. Alex may want to revisit this.
+
+In localStorage:
+
+- Load everything with `loadSaved`, which checks it first, and save it with `save`, which shows a red bar if the storage is full.
+- For lists, use `loadList` and `saveList`. They are saved inside an object, e.g. `{ routines: [...] }`, so that something can be added next to them later. `saveList` keeps anything in that object that it doesn't know. For the same reason, the items of a list are objects too, even the activity suggestions, which only have a name.
+- The page may be open in two browser tabs, and saving in one must not undo what was saved in the other. This is done with the `storage` event.
+
+The finished sessions in IndexedDB:
+
+- All of them are loaded into the `sessions` list when the page opens. The card below the tabs stays hidden until then, so that the rest of the code doesn't need to handle sessions that aren't there yet.
+- Loading only a part of them isn't worth the extra code. With 10,000 sessions on Alex's Mac, loading takes about 40 ms and `findLastNotes` 2 ms. With 5,000, showing a year in the Review tab takes 24 ms.
+- Change them only with `putSessions` and `removeSession`. These write to the database first and then load the list again, so nothing has to be undone if saving fails. Each session is saved on its own, so two browser tabs can't undo each other's changes. Other tabs are told with a `BroadcastChannel`, as there is no `storage` event for IndexedDB.
+- The start of a session is always in the form of `toISOString()`, so that `compareStarts` can sort it as text. That's about 10 times faster than converting it to a date.
+- The code has to wait for the database, and in the meantime the user can click again, or another tab can change something. So disable the button that was clicked, and check after waiting that `currentSession` is still the same one.
+- If a session can't be saved, a message says so, and it stays open in the form or as the current session. This doesn't use the red bar, as the next successful save in localStorage would hide that.
+- If they can't be loaded, the page opens anyway, so that users can still practice. But it doesn't say that there are no sessions, and saves no backup file, as that would be missing them.
+- Browsers sometimes never answer because of a bug, so the page stops waiting after 5 seconds.
+- A session that isn't valid is left out, but stays in the database.
+- The database is opened for each action and then closed. Otherwise a tab with an older version of the page would block a newer one from changing the database, e.g. to add the ids of deleted sessions for Google Drive syncing.
 
 ## Activities and their suggestions
 
@@ -48,6 +68,7 @@ Going from step to step:
 - Skip never asks anything, but has an Undo. A skipped activity is saved with 0 minutes, even if it had a time.
 - There is at most one unfinished session, and the Practice tab shows it instead of the routines, also after closing the browser. It's saved on every change, so there is no Save button.
 - A session needs at least one minute of practice to be finished, as forgetting to enter the time is a likely mistake.
+- Finishing saves the session in the database first, and then removes the current one. If the page is closed in between, it's in both places, so the current one is dropped when the page opens (`startPage`).
 
 Timers:
 
@@ -105,9 +126,9 @@ What makes importing safe:
 
 - It's all or nothing. `readBackup` checks everything first, and copies only the fields we know. If you add a field to a routine or session, also add it to `copyRoutine` or `copySession`, or it gets lost.
 - Never refuse something that our own page may have saved, as one odd session would make the whole backup useless. That's why an end before the start is accepted, which happens if the computer's clock was changed during a session.
-- The lists are saved one after the other, and the storage may be full at the last one. Then the old ones are put back.
+- The routines and suggestions are saved first, and the sessions last. If anything fails, the old routines and suggestions are put back, and the database makes sure that either all sessions are saved or none.
 - It stops if earlier changes couldn't be saved (`saveError` is shown), as it would lose them.
-- Files over 20 MB are refused (`MAX_IMPORT_SIZE`), as localStorage has less room than that. Increase this when the sessions move to IndexedDB.
+- Files over 100 MB are refused (`MAX_IMPORT_SIZE`). One with 10,000 sessions is about 14 MB.
 
 The export for spreadsheets:
 

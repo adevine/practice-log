@@ -10,7 +10,7 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
 - Project is deployed through Github Pages. Every commit and push to main results in a new deployment. A sister repo, adevine.github.io, is the root project for the Github Pages account. Note that project uses a CNAME of www.alexdevine.com, so when this repo is deployed it becomes accessible at https://www.alexdevine.com/practice-log.
 - There are sister projects practice-roulette, violin-tuner and call-and-response (and potentially others as they ar added). The general structure, style themes and layout should match the sister projects.
 - It only contains static content. The whole app is in a single page, index.html, which should contain simple, easy-to-read HTML, basic Javascript and CSS (though we may decide to break out separate scripts later). At some point a manifest.webmanifest and service-worker.js make it installable as an app.
-- User-entered data is saved in the browser's localStorage and potentially in IndexedDB if needed. Users will also be able to connect their Google Drive, and then both are synced with it. This only uses the client-side library https://accounts.google.com/gsi/client, so no server is needed, and a very narrow scope, https://www.googleapis.com/auth/drive.appdata, which only gives access to the app's own hidden folder.
+- User-entered data is saved in the browser: the finished sessions in IndexedDB, and everything else in localStorage. Users will also be able to connect their Google Drive, and then both are synced with it. This only uses the client-side library https://accounts.google.com/gsi/client, so no server is needed, and a very narrow scope, https://www.googleapis.com/auth/drive.appdata, which only gives access to the app's own hidden folder.
 
 ## Principles
 
@@ -38,7 +38,7 @@ Routines and sessions can come from someone else, through an import or later Goo
 
 Keep this section short: only what is in progress, and ideas for later. The plan for a larger feature gets its own file while it's being built (`CLAUDE-PLAN-<feature>.md`, also listed in `_config.yml`). When it's finished, move the decisions worth keeping to CLAUDE-DECISIONS.md, without the steps and commits, and delete the plan.
 
-In progress: moving the finished sessions from localStorage to IndexedDB, see [CLAUDE-PLAN-indexeddb.md](CLAUDE-PLAN-indexeddb.md).
+In progress: nothing.
 
 Next, in this order, each with its own plan:
 
