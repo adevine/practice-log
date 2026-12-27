@@ -2,7 +2,7 @@
 
 Practice Log is a static website, hosted on Github Pages, which allows a user to plan music practice sessions, and also log them to provide a daily history of practice.
 
-**Read the relevant section of [CLAUDE-DECISIONS.md](CLAUDE-DECISIONS.md) before changing how any of these work:** TODO as we code
+**Read the relevant section of [CLAUDE-DECISIONS.md](CLAUDE-DECISIONS.md) before changing how any of these work:** the saved data, the activity suggestions, routines, the current session with its timers and notes from last time, logging and changing sessions, or the Review tab. It explains how they work and why, including what was left out on purpose.
 
 ## Structure of the project and architectural principles
 
@@ -38,7 +38,14 @@ Routines and sessions will be able to come from someone else, through an import 
 
 Keep this section short: only what is in progress, and ideas for later. The plan for a larger feature gets its own file while it's being built (`CLAUDE-PLAN-<feature>.md`, also listed in `_config.yml`). When it's finished, move the decisions worth keeping to CLAUDE-DECISIONS.md, without the steps and commits, and delete the plan.
 
-In progress: the first version, see [CLAUDE-PLAN-first-version.md](CLAUDE-PLAN-first-version.md).
+In progress: nothing. The first version is finished.
+
+Next, in this order, each with its own plan:
+
+1. Export and import, as browsers can delete saved data, and a practice history can't be entered again.
+2. Moving the finished sessions from localStorage to IndexedDB, which has more room.
+3. Google Drive syncing.
+4. The installable app. Copy the rules for this from the sister projects to this file, e.g. that new files must be added to `FILES` in service-worker.js.
 
 Ideas for later:
 
