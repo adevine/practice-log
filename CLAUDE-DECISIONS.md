@@ -9,6 +9,7 @@ Decisions that aren't obvious from the code, by feature. The ground rules are in
 - The parts of a routine or session are "activities", not "tasks", as a task sounds like something to finish once and tick off. Use that word in the code too.
 - The page is only in English, with US dates. The one exception is the calendar in the Review tab, see below.
 - It should work on phones and tablets that are a few years old, as many students practice with those: back to about iOS 15.4, although that isn't tested. That's why there is a `groupBy()` instead of the browser's own `Map.groupBy()`, which needs iOS 17.4. Newer features are fine if the page also works without them, such as keeping the screen on.
+- images/icon.svg is the source of the icon: a page of a notebook with two ticked-off activities, for planning and logging. The PNGs (512, 192 and, for iPhones and iPads, 180 pixels) are rendered from it with macOS Quick Look (`qlmanage -t -s <size>`). Re-render them if it changes. Keep the drawing within the central circle of radius 205, as some systems crop icons to a circle.
 
 Left out on purpose:
 

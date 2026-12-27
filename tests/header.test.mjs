@@ -19,6 +19,19 @@ test('the tabs', async t => {
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
+test('the icon', async t => {
+    const page = await openBrowser(t);
+    await page.openWith();
+    // loads each image, and returns their sizes
+    const sizes = await page.run(() => Promise.all([...document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]')].map(async ({ href }) => {
+        const image = new Image();
+        image.src = href;
+        await image.decode();
+        return `${image.naturalWidth}x${image.naturalHeight}`;
+    })));
+    await page.checkEqual('it is there for browser tabs and for iPhones', sizes, ['192x192', '180x180']);
+});
+
 test('the instructions', async t => {
     const page = await openBrowser(t);
     await page.openWith();

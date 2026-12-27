@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+    <!-- the app icon: a page of a notebook, with two notes at the top and two activities that are ticked off below them, for
+         planning and logging music practice. Everything is kept within the central circle of radius 205 (80% of the width),
+         as some systems crop icons to a circle or rounded shape. -->
+
+    <!-- background: cream, slightly lighter in the middle, and navy line art, matching the icons of the sister apps -->
+    <defs>
+        <radialGradient id="background" cx="50%" cy="50%" r="70%">
+            <stop offset="0" stop-color="#e2dac8"/>
+            <stop offset="1" stop-color="#cbc5b5"/>
+        </radialGradient>
+    </defs>
+    <rect width="512" height="512" fill="url(#background)"/>
+
+    <!-- the page, and the rings that hold it. The lower two are level with the activities. -->
+    <rect x="150" y="96" width="236" height="320" rx="24" fill="#f4f0e6" stroke="#061127" stroke-width="16"/>
+    <g stroke="#061127" stroke-width="16" stroke-linecap="round">
+        <line x1="126" y1="154" x2="166" y2="154"/>
+        <line x1="126" y1="222" x2="166" y2="222"/>
+        <line x1="126" y1="290" x2="166" y2="290"/>
+        <line x1="126" y1="358" x2="166" y2="358"/>
+    </g>
+
+    <!-- two eighth notes, beamed together, the same as in the Practice Roulette icon -->
+    <g fill="#061127" transform="translate(270 182) scale(1.05)">
+        <ellipse cx="-32" cy="38" rx="19" ry="14" transform="rotate(-20 -32 38)"/>
+        <ellipse cx="36" cy="24" rx="19" ry="14" transform="rotate(-20 36 24)"/>
+        <rect x="-22" y="-38" width="8" height="74"/>
+        <rect x="46" y="-52" width="8" height="74"/>
+        <polygon points="-22,-40 54,-56 54,-34 -22,-18"/>
+    </g>
+
+    <!-- the two activities, each a check mark in the green of the page header, and a line for its name -->
+    <g fill="none" stroke="#4caf50" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 196 290 L 210.7 304.7 L 238 273.2"/>
+        <path d="M 196 358 L 210.7 372.7 L 238 341.2"/>
+    </g>
+    <g stroke="#061127" stroke-width="16" stroke-linecap="round">
+        <line x1="264" y1="290" x2="346" y2="290"/>
+        <line x1="264" y1="358" x2="346" y2="358"/>
+    </g>
+</svg>
