@@ -936,16 +936,9 @@
             display: block;
             margin: 20px 0 0 auto;
             padding: 12px 24px;
-            background-color: var(--green);
             font-size: 1em;
         }
-        .close-dialog-btn:hover {
-            background-color: var(--green-hover);
-        }
 
-        #backupDialog .help-text {
-            margin: 12px 0 16px;
-        }
         .backup-buttons {
             display: flex;
             flex-wrap: wrap;
@@ -980,7 +973,7 @@
 </head>
 <body>
     <header>
-        <button id="backupBtn" class="round-btn" onclick="openBackup()" title="Backup" aria-label="Backup">
+        <button id="backupBtn" class="round-btn" onclick="openBackup()" title="Backup and reports" aria-label="Backup and reports">
             <!-- a tray, with an arrow going out and one going in -->
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M8 13V3M4.8 6.2L8 3l3.2 3.2M16 3v10M12.8 9.8L16 13l3.2-3.2M3 16v5h18v-5"></path>
@@ -1014,7 +1007,8 @@
             Practice Log helps you plan and log your music practice sessions.<br/>
             A <b>routine</b> is a list of activities to practice, with the minutes for each. Click "New routine" to make your own, or "Edit" to update an existing routine.<br/>
             Click "Start" when you're ready to begin a practice <b>session</b>, and go through its activities one by one. Use the timer, or just click e.g. "Did 10 min", and click "Finish session" when you're done.<br/>
-            The Review tab shows your history of everything you have practiced.
+            The Review tab shows your history of everything you have practiced.<br/>
+            Use the button at the top left to save your practice log in a backup file, move it to another device, or export reports.
         </p>
 
         <!-- Practice tab: choosing a routine, and logging a session -->
@@ -1258,22 +1252,30 @@
                 <button id="addSuggestionBtn" class="outlined-btn">Add</button>
             </form>
 
-            <button id="closeSettingsBtn" class="close-dialog-btn" onclick="closeSettings()">Done</button>
+            <button id="closeSettingsBtn" class="close-dialog-btn solid-btn" onclick="closeSettings()">Done</button>
         </div>
     </dialog>
 
-    <!-- saving everything in a file and importing it again, opened by the button with the tray. Clicking outside the dialog closes it too. -->
+    <!-- backup files and reports, opened by the button with the tray. Clicking outside the dialog closes it too.
+         Google Drive syncing will get its own part, between these two. -->
     <dialog id="backupDialog" aria-labelledby="backupHeading" onclick="if (event.target === this) this.close()">
         <div class="dialog-content">
-            <h2 id="backupHeading" tabindex="-1" autofocus>Backup</h2>
-            <p class="help-text">Your sessions and routines are only saved in this browser. Export them to a file now and then, so that you don't lose your practice history. To use them on another device, import the file there.</p>
+            <h2 id="backupHeading" tabindex="-1" autofocus>Backup and reports</h2>
+
+            <h3>Backup</h3>
+            <p class="help-text">Your sessions and routines are only saved in this browser. Save them in a file now and then, so that you don't lose your practice history. To use them on another device, import the file there.</p>
             <div class="backup-buttons">
-                <button id="exportBtn" class="outlined-btn" onclick="exportEverything()">Export</button>
-                <button id="importBtn" class="outlined-btn" onclick="document.getElementById('importPicker').click()">Import</button>
+                <button id="saveBackupBtn" class="outlined-btn" onclick="saveBackupFile()">Save backup file</button>
+                <button id="importBackupBtn" class="outlined-btn" onclick="document.getElementById('importPicker').click()">Import backup file</button>
             </div>
             <!-- the file picker itself is hidden, and opened by the Import button -->
             <input type="file" id="importPicker" accept=".json,application/json" hidden onchange="importPickedFile()">
-            <button id="closeBackupBtn" class="close-dialog-btn" onclick="document.getElementById('backupDialog').close()">Done</button>
+
+            <h3>Reports</h3>
+            <p class="help-text">A list of everything you have practiced, to look at or analyze in another program.</p>
+            <button id="exportCsvBtn" class="outlined-btn" onclick="exportSpreadsheet()">Export sessions for a spreadsheet</button>
+
+            <button id="closeBackupBtn" class="close-dialog-btn solid-btn" onclick="document.getElementById('backupDialog').close()">Close</button>
         </div>
     </dialog>
 
@@ -3069,25 +3071,58 @@
             showView('reviewView');
         }
 
-        // ── Backup: exporting everything ────────────────────────────────────
-        // The file has the lists as they are saved, see the top of the script:
+        // ── Backup and reports: saving files ────────────────────────────────
+        // A backup file has the lists as they are saved, see the top of the script:
         // { app, version, activitySuggestions: [...], routines: [...], sessions: [...] }
 
-        const EXPORT_VERSION = 1; // needs to be higher if the format changes so much that an older page would get it wrong
+        const BACKUP_VERSION = 1; // needs to be higher if the format changes so much that an older page would get it wrong
 
         // called by the button with the tray in the header
         function openBackup() {
             document.getElementById('backupDialog').showModal();
         }
 
-        // Called by the Export button: downloads a file with everything, except for the session in progress. The routines and
+        // Called by the Save button: downloads a backup file with everything, except for the session in progress. The routines and
         // suggestions aren't loaded again, as they may have changes that couldn't be saved, e.g. because the storage is full.
-        function exportEverything() {
+        function saveBackupFile() {
             sessions = loadSessions(); // in case this browser tab was asleep while another one saved something
-            const contents = JSON.stringify({ app: 'practiceLog', version: EXPORT_VERSION, activitySuggestions, routines, sessions }, null, 2);
-            downloadFile(new Blob([contents], { type: 'application/json' }), `practice-log-${getTimeValues(null).day}.json`);
-            closeBackup(`Exported ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
+            const contents = JSON.stringify({ app: 'practiceLog', version: BACKUP_VERSION, activitySuggestions, routines, sessions }, null, 2);
+            downloadFile(new Blob([contents], { type: 'application/json' }), `practice-log-backup-${getTimeValues(null).day}.json`);
+            closeBackup(`Saved a backup file with ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
                 (currentSession ? ' The session in progress isn\'t included.' : ''));
+        }
+
+        // Called by the button for a spreadsheet: downloads the finished sessions as a CSV file, the oldest first. It has one row
+        // for each activity, with everything about its session too, so that sorting and filtering the rows works well. This file
+        // can't be imported.
+        function exportSpreadsheet() {
+            sessions = loadSessions(); // for the same reason as above
+            if (sessions.length === 0) {
+                closeBackup('There are no finished sessions to export yet.');
+                return;
+            }
+            const rows = [['Date', 'Start', 'Routine', 'Activity', 'Planned minutes', 'Minutes', 'What to do', 'Notes', 'Session notes']];
+            [...sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)).forEach(session => {
+                const { day, start } = getTimeValues(session);
+                const routineName = session.routine ? getRoutineName(session.routine) : '';
+                session.activities.forEach(({ name, plannedMinutes, plannedNotes, seconds, notes }) => rows.push(
+                    [day, start, routineName, name, plannedMinutes || '', Math.round(seconds / 60), plannedNotes ?? '', notes, session.notes]));
+            });
+            const csv = rows.map(row => row.map(createCsvCell).join(',') + '\r\n').join('');
+            // the byte order mark at the start tells Excel that this is UTF-8, so that it shows e.g. accented letters correctly
+            downloadFile(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }), `practice-log-${getTimeValues(null).day}.csv`);
+            closeBackup(`Exported ${formatCount(sessions.length, 'session')} for a spreadsheet.`);
+        }
+
+        // Returns a number or text in the form it needs to have in a CSV file
+        function createCsvCell(value) {
+            let text = String(value);
+            // SECURITY: spreadsheet programs would treat text like "=1+1" as a formula, unless it starts with a '
+            if (typeof value === 'string' && /^\s*[=+\-@]/.test(text)) {
+                text = `'${text}`;
+            }
+            // cells with special characters go between quotes, where any quotes in the text itself are doubled
+            return /[",;\t\r\n]|^\s|\s$/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
         }
 
         // makes the browser download a file with the given contents, which are a Blob
@@ -3100,11 +3135,11 @@
             setTimeout(() => URL.revokeObjectURL(link.href), 60000);
         }
 
-        // ── Backup: importing a file ────────────────────────────────────────
-        // Import adds what is in an exported file to what is in this browser, and never deletes anything. The steps are:
-        //   1. readExport checks the file. SECURITY: it can come from anyone, so only what we know is copied from it.
+        // ── Backup: importing a backup file ─────────────────────────────────
+        // Import adds what is in a backup file to what is in this browser, and never deletes anything. The steps are:
+        //   1. readBackup checks the file. SECURITY: it can come from anyone, so only what we know is copied from it.
         //   2. planImport works out what to add and update, without changing anything yet
-        //   3. importEverything asks for confirmation, and saves it
+        //   3. importBackup asks for confirmation, and saves it
 
         const MAX_IMPORT_SIZE = 20 * 1024 * 1024; // much more than fits in localStorage
         const MAX_NAME_LENGTH = 60; // also in the HTML of the text boxes
@@ -3119,13 +3154,13 @@
             if (!file) {
                 return;
             }
-            const button = document.getElementById('importBtn');
+            const button = document.getElementById('importBackupBtn');
             button.disabled = true;
             try {
                 if (file.size > MAX_IMPORT_SIZE) {
-                    throw new ImportError('It is too big to be an export from Practice Log.');
+                    throw new ImportError('It is too big to be a backup file from Practice Log.');
                 }
-                importEverything(readExport(await file.text()), file.name);
+                importBackup(readBackup(await file.text()), file.name);
             } catch (e) {
                 console.warn('Import failed:', e);
                 alert(`"${file.name}" was not imported. ${e instanceof ImportError ? e.message : 'Something went wrong while reading it.'}`);
@@ -3134,9 +3169,9 @@
             button.disabled = false;
         }
 
-        // Returns the lists in the text of an exported file: { activitySuggestions, routines, sessions }. Throws an ImportError
+        // Returns the lists in the text of a backup file: { activitySuggestions, routines, sessions }. Throws an ImportError
         // if anything in it isn't valid.
-        function readExport(text) {
+        function readBackup(text) {
             let data = null;
             try {
                 data = JSON.parse(text);
@@ -3144,24 +3179,24 @@
                 // not JSON, so it isn't one of our files
             }
             if (data?.app !== 'practiceLog' || !Number.isInteger(data.version)) {
-                throw new ImportError('Only files made with the Export button in Practice Log can be imported.');
+                throw new ImportError('Only backup files from Practice Log can be imported.');
             }
-            if (data.version > EXPORT_VERSION) {
+            if (data.version > BACKUP_VERSION) {
                 throw new ImportError('It was made with a newer version of Practice Log. Please reload this page and try again.');
             }
             const isId = id => id.length <= 100;
             return {
-                activitySuggestions: readExportedList(data.activitySuggestions, 'activity suggestion', ({ name }) => isName(name))
+                activitySuggestions: readBackupList(data.activitySuggestions, 'activity suggestion', ({ name }) => isName(name))
                     .map(({ name }) => ({ name: copyName(name) }))
                     .filter(({ name }, index, list) => list.findIndex(other => isSameName(other.name, name)) === index), // no duplicates
-                routines: readExportedList(data.routines, 'routine', item => isRoutine(item) && isId(item.id), 'id').map(copyRoutine),
-                sessions: readExportedList(data.sessions, 'session', item => isSession(item) && isDateText(item.end) && isId(item.id), 'id').map(copySession)
+                routines: readBackupList(data.routines, 'routine', item => isRoutine(item) && isId(item.id), 'id').map(copyRoutine),
+                sessions: readBackupList(data.sessions, 'session', item => isSession(item) && isDateText(item.end) && isId(item.id), 'id').map(copySession)
             };
         }
 
-        // Returns a list from an exported file, after checking its items. If they have ids, those must all be different. The
+        // Returns a list from a backup file, after checking its items. If they have ids, those must all be different. The
         // error says which item is wrong, for users who changed the file.
-        function readExportedList(list, itemName, isValidItem, idName) {
+        function readBackupList(list, itemName, isValidItem, idName) {
             if (!Array.isArray(list)) {
                 throw new ImportError(`It has no list of ${itemName}s, so it may be damaged.`);
             }
@@ -3202,7 +3237,7 @@
             };
         }
 
-        // Works out what importing the lists from readExport() would do. Returns the new lists, and what is added and updated.
+        // Works out what importing the lists from readBackup() would do. Returns the new lists, and what is added and updated.
         function planImport(imported) {
             const suggestions = loadActivitySuggestions();
             const newSuggestions = imported.activitySuggestions.filter(({ name }) => !suggestions.some(other => isSameName(other.name, name)));
@@ -3240,8 +3275,8 @@
             return { list, added, updated };
         }
 
-        // Asks for confirmation, and then saves the lists from readExport(). Saves either everything or nothing.
-        function importEverything(imported, fileName) {
+        // Asks for confirmation, and then saves the lists from readBackup(). Saves either everything or nothing.
+        function importBackup(imported, fileName) {
             const { added, updated } = planImport(imported);
             const addedText = describeImported(added);
             const updatedText = describeImported(updated);

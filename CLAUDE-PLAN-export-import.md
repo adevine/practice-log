@@ -10,15 +10,18 @@ Alex agreed with these.
 
 Buttons:
 
-- There is a new Backup button on the left of the header, across from the gear, so that the title stays centered. It opens a small dialog. Backing up isn't a setting, and it would be hidden there below the suggestions. Google Drive syncing can move into the same dialog later.
-- Its icon is a tray with an up and a down arrow, as the word "Backup" doesn't fit on phones. Not a cloud, as nothing goes to the cloud. `scratch/backup-icons-mockup.html` has the icons we compared (only on Alex's computer).
-- The dialog has a short text, e.g. "Everything is only saved in this browser. Export it now and then, as a backup or to move it to another device."
-- Below that are three buttons: "Export", "Import", and "Export sessions for a spreadsheet".
+- There is a new button on the left of the header, across from the gear, so that the title stays centered. It opens a small dialog, "Backup and reports". These aren't settings, and they would be hidden there below the suggestions.
+- Its icon is a tray with an up and a down arrow, as text doesn't fit on phones. Not a cloud, as nothing goes to the cloud. `scratch/backup-icons-mockup.html` has the icons we compared (only on Alex's computer).
+- The dialog has a part for each purpose, as two export buttons next to each other were confusing: only one of the files can be imported again.
+    - Backup: "Save backup file" and "Import backup file".
+    - Sync: for Google Drive, between the other two. It isn't shown until it exists.
+    - Reports: "Export sessions for a spreadsheet", and later a report that a student can give to a teacher.
+- Close is the only green button, so that none of the parts seems more important than the others.
 
 Two kinds of files:
 
-- "Export" makes a JSON file with everything: sessions, routines and activity suggestions. This is the only kind that can be imported. Sessions have too many parts for a CSV file that users could change and import again, as in practice-roulette.
-- "Export sessions for a spreadsheet" makes a CSV file, for users who want to analyze their log. It can't be imported, and Import says so if someone tries.
+- A backup file is a JSON file with everything: sessions, routines and activity suggestions. This is the only kind that can be imported. Sessions have too many parts for a CSV file that users could change and import again, as in practice-roulette.
+- The one for a spreadsheet is a CSV file, for users who want to analyze their log. It can't be imported, and Import says so if someone tries. Its name doesn't have "backup" in it, so that users can tell the files apart.
 - The session in progress isn't exported, as it isn't practice history yet. If there is one, the message after exporting says so.
 
 Import only adds and updates, and never deletes anything:
@@ -40,7 +43,7 @@ Which one is kept, if something is both in the file and in the browser:
 
 ## File formats
 
-`practice-log-2026-12-26.json`, with the lists as they are saved (see the top of the script):
+`practice-log-backup-2026-12-26.json`, with the lists as they are saved (see the top of the script):
 
 ```json
 {
@@ -63,6 +66,7 @@ Date,Start,Routine,Activity,Planned minutes,Minutes,What to do,Notes,Session not
 ```
 
 - Every row has all details of its session, also its notes, so that sorting and filtering keep working.
+- Minutes are whole numbers, like on the page. With decimals, spreadsheet programs in countries that write 10,5 could take 10.5 for a date.
 - Dates and times are in the user's own time zone, in a form that all spreadsheet programs recognize.
 - Use `createCsvCell`, the byte order mark and `downloadFile` from practice-roulette. `createCsvCell` also keeps a note such as "=1+1" from being treated as a formula, which matters more here as the notes may come from someone else.
 
@@ -90,7 +94,7 @@ Each is reviewed before it's committed.
 
 1. [x] Save `changedAt`, and add the Backup button with its dialog and Export. The test helpers need to be able to wait for a download, see practice-roulette's `waitForDownload`.
 2. [x] Import. The test helpers need to be able to choose a file, also from practice-roulette.
-3. [ ] Export sessions for a spreadsheet.
+3. [x] Export sessions for a spreadsheet.
 4. [ ] Mention it in the instructions (Alex edits the text), and move the decisions to CLAUDE-DECISIONS.md.
 
 ## Left out on purpose

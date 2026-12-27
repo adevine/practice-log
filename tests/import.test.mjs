@@ -1,4 +1,4 @@
-// Importing a file with the Backup dialog
+// Importing a backup file with the Backup dialog
 
 import { test } from 'node:test';
 import { openBrowser } from './helpers.mjs';
@@ -36,7 +36,7 @@ test('moving everything to a new browser', async t => {
         sessions: [createSession('1', '"Tired", über'), createSession('2', '', { routine: null, start: '2024-12-30T12:00:00.000Z', changedAt: LATER })]
     };
     await open(page, lists);
-    await page.click('#exportBtn');
+    await page.click('#saveBackupBtn');
     const { contents } = await page.waitForDownload();
 
     await open(page);
@@ -130,7 +130,7 @@ test('files that can\'t be imported', async t => {
     const before = await getAllSaved(page);
     const session = createSession('2', '');
     const inActivity = change => ({ sessions: [session, { ...session, id: '3', activities: [{ ...session.activities[0], ...change }] }] });
-    const notOurs = 'Only files made with the Export button in Practice Log can be imported.';
+    const notOurs = 'Only backup files from Practice Log can be imported.';
     const wrong = item => `There is something wrong with ${item} in it, so it may be damaged.`;
     for (const [name, contents, message] of [
         ['an empty file', '', notOurs],
@@ -152,7 +152,7 @@ test('files that can\'t be imported', async t => {
         ['a routine with a blank name', createFile({ routines: [createRoutine('x', '  ')] }), wrong('routine 1')],
         ['a wrong changed time', createFile({ routines: [createRoutine('x', 'x', { changedAt: 'now' })] }), wrong('routine 1')],
         ['a suggestion without a name', createFile({ activitySuggestions: [{}] }), wrong('activity suggestion 1')],
-        ['a huge file', ' '.repeat(20 * 1024 * 1024 + 1), 'It is too big to be an export from Practice Log.']
+        ['a huge file', ' '.repeat(20 * 1024 * 1024 + 1), 'It is too big to be a backup file from Practice Log.']
     ]) {
         page.dialogs.length = 0;
         await page.importFile(contents);

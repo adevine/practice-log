@@ -287,7 +287,7 @@ export async function openBrowser(test) {
             const { root } = await send('DOM.getDocument');
             const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#importPicker' });
             await send('DOM.setFileInputFiles', { nodeId, files: [filePath] });
-            await page.waitFor(() => document.getElementById('importPicker').files.length === 0 && !document.getElementById('importBtn').disabled);
+            await page.waitFor(() => document.getElementById('importPicker').files.length === 0 && !document.getElementById('importBackupBtn').disabled);
         },
 
         // Changes the size of the window, e.g. to that of a phone

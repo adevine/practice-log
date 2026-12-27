@@ -1,4 +1,4 @@
-// The Backup dialog with Export, and saving when a routine or session was last changed
+// The Backup dialog with backup files and the export for a spreadsheet, and saving when a routine or session was last changed
 
 import { test } from 'node:test';
 import { openBrowser } from './helpers.mjs';
@@ -21,9 +21,9 @@ async function open(page, savedData = {}) {
         .map(([key, value]) => [key, JSON.stringify(value)])));
 }
 
-async function exportFile(page) {
+async function saveBackup(page) {
     await page.click('#backupBtn');
-    await page.click('#exportBtn');
+    await page.click('#saveBackupBtn');
     return page.waitForDownload();
 }
 
@@ -40,7 +40,7 @@ test('the Backup dialog', async t => {
     await page.click('#backupHeading');
     await page.checkEqual('clicking inside it doesn\'t close it', await page.isShown('#backupDialog'), true);
     await page.click('#closeBackupBtn');
-    await page.checkEqual('Done closes it', await page.isShown('#backupDialog'), false);
+    await page.checkEqual('Close closes it', await page.isShown('#backupDialog'), false);
     await page.click('#backupBtn');
     await page.pressMouse({ x: 5, y: 5 });
     await page.releaseMouse({ x: 5, y: 5 });
@@ -48,31 +48,70 @@ test('the Backup dialog', async t => {
     await page.check('clicking outside it does too', true);
 });
 
-test('exporting everything', async t => {
+test('saving a backup file', async t => {
     const page = await openBrowser(t);
     const sessions = [...SESSIONS, createSession('3', 'Songs', { changedAt: CHANGED, routine: { id: 'a', name: 'Morning' } })];
     await open(page, { sessions: { sessions }, activitySuggestions: { activitySuggestions: [{ name: 'Scales' }] } });
-    const { name, contents } = await exportFile(page);
-    await page.checkEqual('the file name has the date', name, 'practice-log-2025-03-07.json');
+    const { name, contents } = await saveBackup(page);
+    await page.checkEqual('the file name has the date', name, 'practice-log-backup-2025-03-07.json');
     await page.checkEqual('the file has everything', JSON.parse(contents),
         { app: 'practiceLog', version: 1, activitySuggestions: [{ name: 'Scales' }], routines: ROUTINES, sessions });
     await page.checkEqual('the dialog closes', await page.isShown('#backupDialog'), false);
-    await page.checkEqual('a message says what was exported', await page.text('#toast'), 'Exported 3 sessions and 2 routines.');
+    await page.checkEqual('a message says what is in it', await page.text('#toast'), 'Saved a backup file with 3 sessions and 2 routines.');
 
     await page.click('#routineList .solid-btn');
-    const exported = JSON.parse((await exportFile(page)).contents);
+    const exported = JSON.parse((await saveBackup(page)).contents);
     await page.checkEqual('the session in progress isn\'t in the file', [exported.sessions.length, Object.keys(exported)],
         [3, ['app', 'version', 'activitySuggestions', 'routines', 'sessions']]);
     await page.checkEqual('and the message says so', await page.text('#toast'),
-        'Exported 3 sessions and 2 routines. The session in progress isn\'t included.');
+        'Saved a backup file with 3 sessions and 2 routines. The session in progress isn\'t included.');
     await page.checkEqual('the session goes on', await page.isShown('#sessionView'), true);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
-test('exporting as a new user, and when the storage is full', async t => {
+test('exporting the sessions for a spreadsheet', async t => {
+    const page = await openBrowser(t);
+    const createLocalSession = (id, start, activities, other = {}) =>
+        createSession(id, '', { start: new Date(start).toISOString(), notes: '', activities, ...other });
+    const createActivity = (name, plannedMinutes, seconds, notes = '', other = {}) => ({ name, plannedMinutes, seconds, notes, ...other });
+    await open(page, { sessions: { sessions: [
+        createLocalSession('2', '2025-03-06T23:50', [createActivity('Scales, slow', 10, 615, 'Line 1\nSaid "ok"', { plannedNotes: 'G major' }), createActivity('Etudes', 5, 0)],
+            { routine: { id: 'a', name: 'Old name' }, notes: 'Très bien' }),
+        createLocalSession('1', '2025-03-05T08:05', [createActivity('=1+1', 0, 89, '- slower'), createActivity('Songs', 0, 60, ' @me'), createActivity('A-B', 0, 60, '1 - 2')],
+            { routine: { id: 'x', name: 'Deleted' } })
+    ] } });
+    const saved = await page.run(() => JSON.stringify(Object.entries(localStorage)));
+    await page.click('#backupBtn');
+    await page.click('#exportCsvBtn');
+    const { name, contents } = await page.waitForDownload();
+    await page.checkEqual('the file name has the date', name, 'practice-log-2025-03-07.csv');
+    await page.checkEqual('there is a row for each activity, the oldest first, without any formulas', contents, '\uFEFF' + [
+        'Date,Start,Routine,Activity,Planned minutes,Minutes,What to do,Notes,Session notes',
+        '2025-03-05,08:05,Deleted,\'=1+1,,1,,\'- slower,',
+        '2025-03-05,08:05,Deleted,Songs,,1,,\' @me,',
+        '2025-03-05,08:05,Deleted,A-B,,1,,1 - 2,',
+        '2025-03-06,23:50,Morning,"Scales, slow",10,10,G major,"Line 1\nSaid ""ok""",Très bien',
+        '2025-03-06,23:50,Morning,Etudes,5,0,,,Très bien',
+        ''
+    ].join('\r\n'));
+    await page.checkEqual('a message says what was exported', [await page.isShown('#backupDialog'), await page.text('#toast')], [false, 'Exported 2 sessions for a spreadsheet.']);
+    await page.checkEqual('nothing is saved or changed', await page.run(() => JSON.stringify(Object.entries(localStorage))), saved);
+    await page.click('#backupBtn');
+    await page.importFile(contents, name);
+    await page.checkEqual('it can\'t be imported', page.dialogs,
+        ['"practice-log-2025-03-07.csv" was not imported. Only backup files from Practice Log can be imported.']);
+
+    await open(page, { sessions: { sessions: [] } });
+    await page.click('#backupBtn');
+    await page.click('#exportCsvBtn');
+    await page.checkEqual('without sessions, there is only a message', await page.text('#toast'), 'There are no finished sessions to export yet.');
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
+test('saving a backup file as a new user, and when the storage is full', async t => {
     const page = await openBrowser(t);
     await page.openWith();
-    const exported = JSON.parse((await exportFile(page)).contents);
+    const exported = JSON.parse((await saveBackup(page)).contents);
     await page.checkEqual('a new user gets the sample routine and default suggestions',
         [exported.routines.map(({ name }) => name), exported.activitySuggestions.length, exported.sessions], [['Daily Practice'], 7, []]);
 
@@ -83,7 +122,7 @@ test('exporting as a new user, and when the storage is full', async t => {
     await page.type('#activityRows .activity-name', 'Scales');
     await page.click('#saveRoutineBtn');
     await page.checkEqual('the page says that it can\'t save', await page.isShown('#saveError'), true);
-    const { routines } = JSON.parse((await exportFile(page)).contents);
+    const { routines } = JSON.parse((await saveBackup(page)).contents);
     await page.checkEqual('the file has the routine that couldn\'t be saved', routines.map(({ name }) => name), ['Morning', 'Evening', 'Weekend']);
 });
 

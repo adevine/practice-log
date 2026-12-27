@@ -43,10 +43,10 @@ In progress: export and import, see [CLAUDE-PLAN-export-import.md](CLAUDE-PLAN-e
 Next, in this order, each with its own plan:
 
 1. Moving the finished sessions from localStorage to IndexedDB, which has more room.
-2. Google Drive syncing. Together with this, show a warning text if there are sessions that aren't backed up, i.e. neither synced nor exported since they were added or changed. The text goes in the Backup dialog, with an orange dot on the Backup button, as in `scratch/backup-icons-mockup.html` (only on Alex's computer).
+2. Google Drive syncing. Together with this, show a warning text if there are sessions that aren't backed up, i.e. neither synced nor exported since they were added or changed. The syncing gets its own part in the "Backup and reports" dialog, between Backup and Reports. The warning goes in that dialog too, with an orange dot on the button that opens it, as in `scratch/backup-icons-mockup.html` (only on Alex's computer).
 3. The installable app. Copy the rules for this from the sister projects to this file, e.g. that new files must be added to `FILES` in service-worker.js.
 
 Ideas for later:
 
-- A printable summary of a week or month, for the student's teacher.
+- A printable summary of a week or month, for the student's teacher. Its button goes below Reports in the "Backup and reports" dialog.
 - Support practice strategies from "Learn Faster, Perform Better" by Molly Gebrian, such as interleaving and spacing, so that it's more than a time tracker.
