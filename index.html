@@ -946,6 +946,11 @@
         #backupDialog .help-text {
             margin: 12px 0 16px;
         }
+        .backup-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
 
         /* ── Phones ──────────────────────────────────────────────────────── */
         @media (max-width: 500px) {
@@ -1257,12 +1262,17 @@
         </div>
     </dialog>
 
-    <!-- saving everything in a file, opened by the button with the tray. Clicking outside the dialog closes it too. -->
+    <!-- saving everything in a file and importing it again, opened by the button with the tray. Clicking outside the dialog closes it too. -->
     <dialog id="backupDialog" aria-labelledby="backupHeading" onclick="if (event.target === this) this.close()">
         <div class="dialog-content">
             <h2 id="backupHeading" tabindex="-1" autofocus>Backup</h2>
-            <p class="help-text">Your sessions and routines are only saved in this browser. Export them to a file now and then, so that you don't lose your practice history.</p>
-            <button id="exportBtn" class="outlined-btn" onclick="exportEverything()">Export</button>
+            <p class="help-text">Your sessions and routines are only saved in this browser. Export them to a file now and then, so that you don't lose your practice history. To use them on another device, import the file there.</p>
+            <div class="backup-buttons">
+                <button id="exportBtn" class="outlined-btn" onclick="exportEverything()">Export</button>
+                <button id="importBtn" class="outlined-btn" onclick="document.getElementById('importPicker').click()">Import</button>
+            </div>
+            <!-- the file picker itself is hidden, and opened by the Import button -->
+            <input type="file" id="importPicker" accept=".json,application/json" hidden onchange="importPickedFile()">
             <button id="closeBackupBtn" class="close-dialog-btn" onclick="document.getElementById('backupDialog').close()">Done</button>
         </div>
     </dialog>
@@ -3076,8 +3086,7 @@
             sessions = loadSessions(); // in case this browser tab was asleep while another one saved something
             const contents = JSON.stringify({ app: 'practiceLog', version: EXPORT_VERSION, activitySuggestions, routines, sessions }, null, 2);
             downloadFile(new Blob([contents], { type: 'application/json' }), `practice-log-${getTimeValues(null).day}.json`);
-            document.getElementById('backupDialog').close(); // it would cover the message
-            showToast(`Exported ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
+            closeBackup(`Exported ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
                 (currentSession ? ' The session in progress isn\'t included.' : ''));
         }
 
@@ -3089,6 +3098,205 @@
             link.click();
             // the browser may still be reading the file after click() returns, so only clean up a minute later
             setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        }
+
+        // ── Backup: importing a file ────────────────────────────────────────
+        // Import adds what is in an exported file to what is in this browser, and never deletes anything. The steps are:
+        //   1. readExport checks the file. SECURITY: it can come from anyone, so only what we know is copied from it.
+        //   2. planImport works out what to add and update, without changing anything yet
+        //   3. importEverything asks for confirmation, and saves it
+
+        const MAX_IMPORT_SIZE = 20 * 1024 * 1024; // much more than fits in localStorage
+        const MAX_NAME_LENGTH = 60; // also in the HTML of the text boxes
+
+        // an error with a message for the user, saying why a file can't be imported
+        class ImportError extends Error {}
+
+        // called when a file has been chosen with the Import button
+        async function importPickedFile() {
+            const picker = document.getElementById('importPicker');
+            const [file] = picker.files;
+            if (!file) {
+                return;
+            }
+            const button = document.getElementById('importBtn');
+            button.disabled = true;
+            try {
+                if (file.size > MAX_IMPORT_SIZE) {
+                    throw new ImportError('It is too big to be an export from Practice Log.');
+                }
+                importEverything(readExport(await file.text()), file.name);
+            } catch (e) {
+                console.warn('Import failed:', e);
+                alert(`"${file.name}" was not imported. ${e instanceof ImportError ? e.message : 'Something went wrong while reading it.'}`);
+            }
+            picker.value = ''; // so that choosing the same file again still counts as a change
+            button.disabled = false;
+        }
+
+        // Returns the lists in the text of an exported file: { activitySuggestions, routines, sessions }. Throws an ImportError
+        // if anything in it isn't valid.
+        function readExport(text) {
+            let data = null;
+            try {
+                data = JSON.parse(text);
+            } catch {
+                // not JSON, so it isn't one of our files
+            }
+            if (data?.app !== 'practiceLog' || !Number.isInteger(data.version)) {
+                throw new ImportError('Only files made with the Export button in Practice Log can be imported.');
+            }
+            if (data.version > EXPORT_VERSION) {
+                throw new ImportError('It was made with a newer version of Practice Log. Please reload this page and try again.');
+            }
+            const isId = id => id.length <= 100;
+            return {
+                activitySuggestions: readExportedList(data.activitySuggestions, 'activity suggestion', ({ name }) => isName(name))
+                    .map(({ name }) => ({ name: copyName(name) }))
+                    .filter(({ name }, index, list) => list.findIndex(other => isSameName(other.name, name)) === index), // no duplicates
+                routines: readExportedList(data.routines, 'routine', item => isRoutine(item) && isId(item.id), 'id').map(copyRoutine),
+                sessions: readExportedList(data.sessions, 'session', item => isSession(item) && isDateText(item.end) && isId(item.id), 'id').map(copySession)
+            };
+        }
+
+        // Returns a list from an exported file, after checking its items. If they have ids, those must all be different. The
+        // error says which item is wrong, for users who changed the file.
+        function readExportedList(list, itemName, isValidItem, idName) {
+            if (!Array.isArray(list)) {
+                throw new ImportError(`It has no list of ${itemName}s, so it may be damaged.`);
+            }
+            const ids = new Set();
+            list.forEach((item, index) => {
+                if (!item || !isValidItem(item) || (idName && ids.has(item[idName]))) {
+                    throw new ImportError(`There is something wrong with ${itemName} ${index + 1} in it, so it may be damaged.`);
+                }
+                ids.add(item[idName]);
+            });
+            return list;
+        }
+
+        // These return a copy with only the parts that we know, always in the same order, so that two of them can be compared.
+        // What is missing is undefined, and left out when it's saved.
+        function copyName(name) {
+            return cleanUpName(name).slice(0, MAX_NAME_LENGTH);
+        }
+
+        function copyDate(text) {
+            return text && new Date(text).toISOString();
+        }
+
+        function copyRoutine({ id, name, changedAt, activities }) {
+            return {
+                id, name: copyName(name), changedAt: copyDate(changedAt),
+                activities: activities.map(({ name, minutes, notes }) => ({ name: copyName(name), minutes, notes }))
+            };
+        }
+
+        function copySession({ id, start, end, changedAt, routine, notes, activities }) {
+            return {
+                id, start: copyDate(start), end: copyDate(end), changedAt: copyDate(changedAt),
+                routine: routine ? { id: routine.id, name: copyName(routine.name) } : null,
+                notes,
+                activities: activities.map(({ name, plannedMinutes, plannedNotes, seconds, notes }) =>
+                    ({ name: copyName(name), plannedMinutes, plannedNotes, seconds, notes }))
+            };
+        }
+
+        // Works out what importing the lists from readExport() would do. Returns the new lists, and what is added and updated.
+        function planImport(imported) {
+            const suggestions = loadActivitySuggestions();
+            const newSuggestions = imported.activitySuggestions.filter(({ name }) => !suggestions.some(other => isSameName(other.name, name)));
+            const newRoutines = planListImport(loadRoutines(), imported.routines, copyRoutine, isNeverSaved(ROUTINES_KEY));
+            const newSessions = planListImport(loadSessions(), imported.sessions, copySession, false);
+            return {
+                // Default suggestions that were never saved here are replaced. Otherwise ones that the user deleted would come back.
+                activitySuggestions: isNeverSaved(ACTIVITY_SUGGESTIONS_KEY) && imported.activitySuggestions.length > 0
+                    ? imported.activitySuggestions : [...suggestions, ...newSuggestions],
+                routines: newRoutines.list,
+                sessions: newSessions.list,
+                added: { sessions: newSessions.added, routines: newRoutines.added, activitySuggestions: newSuggestions },
+                updated: { sessions: newSessions.updated, routines: newRoutines.updated, activitySuggestions: [] }
+            };
+        }
+
+        function isNeverSaved(key) {
+            return localStorage.getItem(key) === null;
+        }
+
+        // Does this for the routines or sessions. The ones with a new id are added. If one is different here, the one that was
+        // changed last is kept, or the one in this browser if that isn't known. isDefault is for the sample routine that was never
+        // saved here: the user's own list replaces it.
+        function planListImport(current, imported, copyItem, isDefault) {
+            const currentById = new Map(current.map(item => [item.id, copyItem(item)]));
+            const getContent = ({ changedAt, ...content }) => JSON.stringify(content);
+            const getChangedTime = ({ changedAt }) => changedAt ? Date.parse(changedAt) : 0;
+            const added = imported.filter(({ id }) => !currentById.has(id));
+            const updated = imported.filter(item => {
+                const before = currentById.get(item.id);
+                return before && getContent(before) !== getContent(item) && (isDefault || getChangedTime(item) > getChangedTime(before));
+            });
+            const updatedById = new Map(updated.map(item => [item.id, item]));
+            const list = isDefault && imported.length > 0 ? imported : [...current.map(item => updatedById.get(item.id) ?? item), ...added];
+            return { list, added, updated };
+        }
+
+        // Asks for confirmation, and then saves the lists from readExport(). Saves either everything or nothing.
+        function importEverything(imported, fileName) {
+            const { added, updated } = planImport(imported);
+            const addedText = describeImported(added);
+            const updatedText = describeImported(updated);
+            if (!addedText && !updatedText) {
+                closeBackup('Everything in this file is already here.');
+                return;
+            }
+            const lines = [addedText && `Add: ${addedText}`, updatedText && `Update to a newer version: ${updatedText}`].filter(Boolean);
+            if (!confirm(`Import "${fileName}"?\n\n${lines.join('\n')}\n\nNothing will be deleted.`)) {
+                return;
+            }
+
+            const plan = planImport(imported); // again, as another browser tab may have saved something in the meantime
+            const oldTexts = [SESSIONS_KEY, ROUTINES_KEY, ACTIVITY_SUGGESTIONS_KEY].map(key => [key, localStorage.getItem(key)]);
+            const saveError = document.getElementById('saveError');
+            const hasUnsavedChanges = !saveError.hidden; // the import would lose them
+            const isSaved = !hasUnsavedChanges &&
+                saveList(SESSIONS_KEY, 'sessions', plan.sessions) &&
+                saveList(ROUTINES_KEY, 'routines', plan.routines) &&
+                saveList(ACTIVITY_SUGGESTIONS_KEY, 'activitySuggestions', plan.activitySuggestions);
+            if (!isSaved) {
+                oldTexts.filter(([key, text]) => localStorage.getItem(key) !== text)
+                    .forEach(([key, text]) => text === null ? localStorage.removeItem(key) : localStorage.setItem(key, text));
+                saveError.hidden = !hasUnsavedChanges; // the user gets another message for the import
+                throw new ImportError('This browser\'s storage is full or blocked.');
+            }
+            // a routine or session that is being edited stays open, and so does the current session
+            ({ sessions, routines, activitySuggestions } = plan);
+            showActivityNames();
+            showRoutines();
+            showReview();
+            closeBackup('Import finished.');
+        }
+
+        // e.g. "143 sessions (Jan 3 - Dec 20), 2 routines", or "" if there is nothing
+        function describeImported({ sessions, routines, activitySuggestions }) {
+            const parts = [];
+            if (sessions.length > 0) {
+                const times = sessions.map(({ start }) => Date.parse(start)).sort((a, b) => a - b);
+                const days = [...new Set([times[0], times.at(-1)].map(time => formatDay(new Date(time))))];
+                parts.push(`${formatCount(sessions.length, 'session')} (${days.join(' - ')})`);
+            }
+            if (routines.length > 0) {
+                parts.push(formatCount(routines.length, 'routine'));
+            }
+            if (activitySuggestions.length > 0) {
+                parts.push(formatCount(activitySuggestions.length, 'activity suggestion'));
+            }
+            return parts.join(', ');
+        }
+
+        // closes the dialog, as it would cover the message
+        function closeBackup(message) {
+            document.getElementById('backupDialog').close();
+            showToast(message);
         }
     </script>
 </body>

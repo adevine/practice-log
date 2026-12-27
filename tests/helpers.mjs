@@ -127,9 +127,12 @@ export async function openBrowser(test) {
         socket.send(JSON.stringify({ id: lastCommandId, method, params }));
     });
 
+    const importFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'practice-log-test-'));
+    test.after(() => fs.rmSync(importFolder, { recursive: true }));
+
     const page = {
         errors: [], // every JavaScript error in the page so far
-        dialogs: [],         // the text of every confirm dialog shown so far
+        dialogs: [],         // the text of every alert and confirm dialog shown so far
         acceptDialogs: true, // whether to click OK or Cancel in them
 
         // Runs a function inside the page and returns its result. It can use everything in index.html's script, but
@@ -275,6 +278,16 @@ export async function openBrowser(test) {
                 await sleep(50);
             }
             throw new Error('Waited 5 seconds in vain for a download');
+        },
+
+        // Chooses a file with the given text in the Backup dialog, and waits until it was imported or refused
+        async importFile(contents, name = 'practice-log.json') {
+            const filePath = path.join(importFolder, name);
+            fs.writeFileSync(filePath, contents);
+            const { root } = await send('DOM.getDocument');
+            const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#importPicker' });
+            await send('DOM.setFileInputFiles', { nodeId, files: [filePath] });
+            await page.waitFor(() => document.getElementById('importPicker').files.length === 0 && !document.getElementById('importBtn').disabled);
         },
 
         // Changes the size of the window, e.g. to that of a phone

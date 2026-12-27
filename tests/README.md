@@ -31,6 +31,7 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 - `routines.test.mjs`: the list of routines, adding, editing and deleting them, and renaming activities in them
 - `sessions.test.mjs`: going through a session step by step, finishing and discarding it, and how it's saved
 - `timers.test.mjs`: the timers in a session, the bell, and keeping the screen on
+- `import.test.mjs`: importing a file in the Backup dialog, what is kept if something was changed, and files that aren't valid
 - `backup.test.mjs`: the Backup dialog with Export, and saving when a routine or session was last changed
 - `review.test.mjs`: the Review tab with a week, month or year of practice, and logging, changing and deleting a session there
 

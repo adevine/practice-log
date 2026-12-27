@@ -25,7 +25,7 @@ Import only adds and updates, and never deletes anything:
 
 - There is no choice between "merge" and "replace". Importing into a new browser gives the same result as replacing, and in a browser with its own sessions, replacing is almost never what the user wants.
 - What was deleted after the export comes back. That's the point of a backup.
-- Before anything changes, it asks once, with numbers, e.g. "Import 143 sessions (Jan 3 - Dec 20, 2026) and 2 routines, and update 1 routine? Nothing will be deleted." This also shows someone who gets a file from their teacher that it has the teacher's sessions in it.
+- Before anything changes, it asks once, with numbers, e.g. "Add: 143 sessions (Jan 3 - Dec 20), 2 routines", "Update to a newer version: 1 routine" and "Nothing will be deleted." This also shows someone who gets a file from their teacher that it has the teacher's sessions in it.
 - If there is nothing to add or update, it only says "Everything in this file is already here."
 - It's all or nothing. If anything in the file isn't valid, or the storage is full, nothing is changed and a message says why.
 
@@ -71,13 +71,14 @@ Date,Start,Routine,Activity,Planned minutes,Minutes,What to do,Notes,Session not
 An imported file can come from anyone. See also the security rules in CLAUDE.md.
 
 - Check the size before reading it. Anything above 20 MB can't be a real export for now, as localStorage only has room for about 5 MB. Raise this when the sessions move to IndexedDB.
-- Check every item with `isRoutine` and `isSession`, like saved data. An import also needs stricter checks, as these were written for what our own page saves: the length of names and ids, dates in exactly the form of `toISOString()`, an end that isn't before the start, and no id twice in one list.
+- Check every item with `isRoutine` and `isSession`, like saved data. An import also needs stricter checks, as these were written for what our own page saves: the length of ids, and no id twice in one list. But never refuse what our own page may have saved, as the backup would be useless. So names that are too long are cut off, dates are converted with `toISOString()`, and an end before the start is accepted, as that happens if the computer's clock was changed during a session.
 - Build new objects with only the fields we know, instead of saving what's in the file.
 - Show names from the file only with `textContent`, or in `confirm()` and `alert()`.
 
 ## Things to watch out for
 
 - Another browser tab may have saved something since. Load all lists again right before changing them.
+- If something couldn't be saved before (`saveError` is shown), importing stops, as loading the lists again would lose those changes.
 - Three lists are saved one after the other, and the storage can be full at the second one. Keep the old texts, and put them back if any of them fails.
 - The Backup dialog can be opened while a routine or session is being edited, or during a session. An import must not close or change those. When an edited one is saved after the import, it's the newest and is kept.
 - Empty the file picker after each choice. Otherwise choosing the same file again does nothing.
@@ -88,7 +89,7 @@ An imported file can come from anyone. See also the security rules in CLAUDE.md.
 Each is reviewed before it's committed.
 
 1. [x] Save `changedAt`, and add the Backup button with its dialog and Export. The test helpers need to be able to wait for a download, see practice-roulette's `waitForDownload`.
-2. [ ] Import. The test helpers need to be able to choose a file, also from practice-roulette.
+2. [x] Import. The test helpers need to be able to choose a file, also from practice-roulette.
 3. [ ] Export sessions for a spreadsheet.
 4. [ ] Mention it in the instructions (Alex edits the text), and move the decisions to CLAUDE-DECISIONS.md.
 
