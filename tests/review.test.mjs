@@ -21,7 +21,7 @@ async function open(page, savedData = {}) {
 
 const inRow = (number, selector) => `#sessionRows li:nth-child(${number}) ${selector}`;
 // without the time they were changed, which backup.test.mjs checks
-const getSessions = page => page.run(() => (JSON.parse(localStorage.getItem('practiceLog.sessions'))?.sessions ?? []).map(({ changedAt, ...session }) => session));
+const getSessions = async page => (await page.getSavedSessions()).map(({ changedAt, ...session }) => session);
 const getValues = (page, selector) => page.run(selector => [...document.querySelectorAll(selector)].map(({ value }) => value), selector);
 const getTimes = page => getValues(page, '.session-times input');
 const isFormShown = page => page.isShown('#sessionForm');
@@ -354,15 +354,16 @@ test('changes from elsewhere while the form is open', async t => {
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
-test('when the browser\'s storage is full', async t => {
+test('when sessions can\'t be saved', async t => {
     const page = await openBrowser(t);
     await open(page, { sessions: [EVENING] });
     await page.openTab('Review');
     await page.click('.logged-session');
     await page.type(inRow(1, '.activity-minutes'), '20');
-    await page.run(() => Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); });
+    await page.run(() => IDBObjectStore.prototype.put = IDBObjectStore.prototype.delete = () => { throw new DOMException('Full', 'QuotaExceededError'); });
     await page.click('#saveSessionBtn');
-    await page.checkEqual('the form stays open, with a message', [await isFormShown(page), await page.isShown('#saveError'), await getValues(page, inRow(1, '.activity-minutes'))], [true, true, ['20']]);
+    await page.checkEqual('the form stays open, with a message', [await isFormShown(page), page.dialogs, await getValues(page, inRow(1, '.activity-minutes'))],
+        [true, ['This could not be saved. Your browser\'s storage may be full or blocked.'], ['20']]);
     await page.click('#cancelSessionBtn');
     await page.checkEqual('the list doesn\'t show the change', (await getList(page))[0], 'Wed, Mar 5 10 min');
 

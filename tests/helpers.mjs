@@ -25,6 +25,34 @@ const CONTENT_TYPES = {
     '.wav': 'audio/wav'
 };
 
+// Runs in every page before its own script: reads and writes the finished sessions in the database without using the code that
+// is tested, also if a test makes that fail
+const TEST_DATABASE_SCRIPT = `{
+    const { indexedDB } = window;
+    const openDatabase = indexedDB.open.bind(indexedDB);
+    const { put, clear, getAll } = IDBObjectStore.prototype;
+    const useStore = (mode, action) => new Promise((resolve, reject) => {
+        const openRequest = openDatabase('practiceLog', 1);
+        openRequest.onupgradeneeded = () => openRequest.result.createObjectStore('sessions', { keyPath: 'id' });
+        openRequest.onerror = () => reject(openRequest.error);
+        openRequest.onsuccess = () => {
+            const transaction = openRequest.result.transaction('sessions', mode);
+            const request = action(transaction.objectStore('sessions'));
+            transaction.oncomplete = () => resolve(request.result);
+            transaction.onabort = () => reject(transaction.error);
+            openRequest.result.close();
+        };
+    });
+    window.testDatabase = {
+        read: () => useStore('readonly', store => getAll.call(store)),
+        replace: sessions => useStore('readwrite', store => {
+            const request = clear.call(store);
+            sessions.forEach(session => put.call(store, session));
+            return request;
+        })
+    };
+}`;
+
 // How long Chrome may take to answer, in milliseconds. Very rarely it gets stuck when it starts, because of a problem in
 // macOS, and the tests would otherwise wait forever.
 const COMMAND_TIMEOUT = 20000;
@@ -162,12 +190,15 @@ export async function openBrowser(test) {
             const isLoaded = new Promise(resolve => onPageLoaded = resolve);
             await send('Page.navigate', { url: webServer.url + urlPath });
             await isLoaded;
+            if (urlPath === '/') {
+                await page.waitFor(() => !document.querySelector('main').hidden); // until the saved sessions are loaded
+            }
         },
 
         reload: () => page.goTo('/'),
 
         // Lets every page that is opened from now on think that it's another day and time, e.g. "2025-03-07T14:00"
-        setNow: now => send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+        setNow: now => page.runBeforeOpening(`{
             const RealDate = Date;
             const difference = new RealDate('${now}') - RealDate.now();
             window.Date = class extends RealDate {
@@ -178,18 +209,33 @@ export async function openBrowser(test) {
                     return RealDate.now() + difference;
                 }
             };
-        }` }),
+        }`),
 
-        // Opens the page as a browser that only has the given data in its local storage. The names are without the
-        // "practiceLog." at the start.
+        // Runs some JavaScript code in every page that is opened from now on, before the page's own script
+        runBeforeOpening: source => send('Page.addScriptToEvaluateOnNewDocument', { source }),
+
+        // Opens the page as a browser that only has the given data, as JSON. The names are those in the local storage without the
+        // "practiceLog." at the start, or "sessions" for the finished sessions, e.g. '{ "sessions": [] }'.
         async openWith(savedData = {}) {
             await page.goTo('/blank');
-            await page.run(savedData => {
+            await page.run(async ({ sessions, ...savedData }) => {
                 localStorage.clear();
                 Object.entries(savedData).forEach(([key, value]) => localStorage.setItem('practiceLog.' + key, value));
+                await testDatabase.replace(sessions ? JSON.parse(sessions).sessions : []);
             }, savedData);
             await page.goTo('/');
         },
+
+        // The finished sessions in the database, in the order of their ids
+        getSavedSessions: () => page.run(() => testDatabase.read()),
+
+        // Waits until the page has saved its changes in the database and loaded them again
+        waitForDatabase: () => page.run(async () => {
+            for (let i = 0; i < 3; i++) {
+                await testDatabase.read(); // the database does everything in turn, so what the page is doing comes first
+                await new Promise(resolve => setTimeout(resolve));
+            }
+        }),
 
         // Saves something as if the page was open in another browser tab too, which is a frame here
         saveInOtherTab: (key, value) => page.run(async (key, value) => {
@@ -197,7 +243,12 @@ export async function openBrowser(test) {
             frame.src = '/blank';
             document.body.append(frame);
             await new Promise(resolve => frame.onload = resolve);
-            frame.contentWindow.localStorage.setItem('practiceLog.' + key, JSON.stringify(value));
+            if (key === 'sessions') {
+                await testDatabase.replace(value.sessions);
+                new frame.contentWindow.BroadcastChannel('practiceLog.sessions').postMessage('changed');
+            } else {
+                frame.contentWindow.localStorage.setItem('practiceLog.' + key, JSON.stringify(value));
+            }
             await new Promise(resolve => setTimeout(resolve, 200));
             frame.remove();
         }, key, value),
@@ -227,6 +278,7 @@ export async function openBrowser(test) {
             await sleep(holdFor);
             await page.releaseMouse(position);
             await sleep(50);
+            await page.waitForDatabase();
         },
         pressMouse: ({ x, y }) =>
             send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }),
@@ -246,6 +298,7 @@ export async function openBrowser(test) {
             await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
             await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
             await sleep(50);
+            await page.waitForDatabase();
         },
 
         // Picks an option in a dropdown, moves a slider, or fills in a text box
@@ -324,6 +377,7 @@ export async function openBrowser(test) {
     await send('Page.enable');
     await send('Runtime.enable');
     await page.setSize(900, 900);
+    await page.runBeforeOpening(TEST_DATABASE_SCRIPT);
     await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadFolder });
     return page;
 }

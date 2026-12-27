@@ -874,8 +874,9 @@
             background-color: #333;
             color: white;
         }
-        /* shown above the card for as long as saving doesn't work, see save() */
-        #saveError {
+        /* shown above the card for as long as saving or loading doesn't work, see save() and reloadSessions() */
+        #saveError,
+        #loadError {
             margin: 0;
             padding: 12px 20px;
             background-color: var(--dark-red);
@@ -1000,8 +1001,10 @@
     </nav>
 
     <p id="saveError" role="alert" hidden>Your latest changes could not be saved, as this browser's storage is full or blocked.</p>
+    <p id="loadError" role="alert" hidden>Your finished sessions could not be loaded. Please reload this page to try again.</p>
 
-    <main class="container">
+    <!-- hidden until the saved sessions are loaded, see startPage() -->
+    <main class="container" hidden>
         <!-- instructions, hidden until the ? button in the header is clicked -->
         <p id="instructions" class="instructions" hidden>
             Practice Log helps you plan and log your music practice sessions.<br/>
@@ -1287,25 +1290,28 @@
 
     <script>
         // ── Saved data ──────────────────────────────────────────────────────
-        // Everything is saved in localStorage as JSON. All names start with "practiceLog.", as the other apps on
-        // www.alexdevine.com share the same localStorage. Lists are saved inside an object, so that something else can be
-        // saved with them later, without changing the format.
+        // The finished sessions are saved in IndexedDB, which has much more room, and everything else in localStorage as JSON. All
+        // names start with "practiceLog", as the other apps on www.alexdevine.com share the same storage. Lists in localStorage are
+        // saved inside an object, so that something else can be saved with them later, without changing the format.
 
         const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // { activitySuggestions: [{ name }] }
         // Routines: { routines: [{ id, name, changedAt, activities: [{ name, minutes, notes }] }] }
         // Routines and finished sessions have a changedAt if they were changed after they were first saved. It's a text like the
         // start of a session, and decides which one is kept if a file or another browser has a different version.
         const ROUTINES_KEY = 'practiceLog.routines';
-        // Finished sessions: { sessions: [{ id, start, end, changedAt, routine: { id, name }, notes,
-        //     activities: [{ name, plannedMinutes, plannedNotes, seconds, notes }] }] }
-        // The start and end are texts like "2026-12-25T16:30:00.000Z". plannedMinutes is 0 for activities that weren't in the
-        // routine, and seconds is the time practiced, which is 0 for skipped activities. The routine is null for sessions that
-        // were started without one, and missing in the very first ones. plannedNotes are a copy of the notes in the routine, which
-        // say what to do. If there are none, they are missing in both places. The notes in a session are how it went.
-        const SESSIONS_KEY = 'practiceLog.sessions';
-        // The session in progress: like one in the list, but without an end. Its activities can also have a status, which is
-        // 'done' or 'skipped', and the one whose timer is running has a timerStart, which is a text like the start.
+        // The session in progress: { id, start, routine: { id, name }, notes,
+        //     activities: [{ name, plannedMinutes, plannedNotes, seconds, notes, status, timerStart }] }
+        // The start is a text like "2026-12-25T16:30:00.000Z". The routine is null if it was started without one. plannedMinutes is 0
+        // for activities that weren't in the routine, and seconds is the time practiced. plannedNotes are a copy of the notes in the
+        // routine, which say what to do. If there are none, they are missing in both places. The notes in a session are how it went.
+        // The status is 'done', 'skipped' or missing. Only the activity whose timer is running has a timerStart, which is a text
+        // like the start.
         const CURRENT_SESSION_KEY = 'practiceLog.currentSession';
+        // Finished sessions: like the one in progress, but with an end and maybe a changedAt, and without a status and timerStart.
+        // The seconds are 0 for skipped activities.
+        const DATABASE_NAME = 'practiceLog';
+        const SESSION_STORE_NAME = 'sessions';
+        const DATABASE_TIMEOUT = 5000; // in milliseconds. Browsers sometimes never answer, because of a bug.
 
         // Returns what is saved under a key, or the default if there is nothing yet. If isValid() doesn't recognize what is
         // saved, that is kept under another name instead of being overwritten the next time something is saved.
@@ -1359,7 +1365,8 @@
             return getContent(item) === getContent(before) ? before : { ...item, changedAt: new Date().toISOString() };
         }
 
-        // When something is saved in another browser tab, use it here too. Otherwise the next save in this tab would undo it.
+        // When something is saved in another browser tab, use it here too. Otherwise the next save in this tab would undo it. This is
+        // only for what is in localStorage, see sessionsChannel for the sessions.
         window.addEventListener('storage', event => {
             if (event.key === ACTIVITY_SUGGESTIONS_KEY) {
                 activitySuggestions = loadActivitySuggestions();
@@ -1369,8 +1376,6 @@
                 routines = loadRoutines();
                 showRoutines();
                 showReview(); // it has the names of routines
-            } else if (event.key === SESSIONS_KEY) {
-                reloadSessions();
             } else if (event.key === CURRENT_SESSION_KEY) {
                 currentSession = loadCurrentSession();
                 continueSession();
@@ -1623,7 +1628,7 @@
                 activities: item.activities.map(activity => isSameName(activity.name, oldName) ? { ...activity, name: newName } : activity)
             });
             const usedSessions = sessions.filter(isUsedIn);
-            if (usedSessions.length > 0 && !await putSessions(usedSessions.map(rename))) {
+            if (usedSessions.length > 0 && !await trySavingSessions(() => putSessions(usedSessions.map(rename)))) {
                 return;
             }
             if (routineCount > 0) {
@@ -1906,16 +1911,19 @@
 
         const MAX_SECONDS = 24 * 60 * 60; // for one activity in a session
 
-        let sessions = loadSessions();
-        let currentSession = loadCurrentSession(); // null if there is none
+        let sessions = []; // the finished ones, the oldest first. Loaded by startPage().
+        let currentSession = null; // null if there is none. Loaded by startPage() too.
         let openedActivity = null; // the activity in the current session that is shown as a card, or null
         let isEditingTime = false; // whether that card has a text box for the minutes, instead of the clock
         let isBellDue = false; // whether the bell still has to ring for the running timer
         let wakeLock = null; // keeps the screen on while a timer is running
         const sessionItems = new Map(); // the list item on the page for each activity in the current session
 
-        continueSession();
-        showPracticeStart();
+        // tells the page in other browser tabs that the finished sessions have changed. Older iPhones don't have this.
+        const sessionsChannel = window.BroadcastChannel && new BroadcastChannel('practiceLog.sessions');
+        sessionsChannel?.addEventListener('message', reloadSessions);
+
+        startPage();
         setInterval(showTime, 250);
         document.addEventListener('visibilitychange', () => {
             showTime(); // right away, as browsers slow down the line above while the page is in the background
@@ -1924,8 +1932,18 @@
         // iPhones only let a page play a sound later on if it was loaded during a click
         document.addEventListener('click', () => document.getElementById('bellSound').load(), { once: true });
 
-        function loadSessions() {
-            return loadList(SESSIONS_KEY, 'sessions', session => isSession(session) && isDateText(session.end), []);
+        // Loads the finished sessions, and then shows the page. Until then nothing can be clicked, so the rest of the code doesn't
+        // need to know about sessions that aren't there yet.
+        async function startPage() {
+            await reloadSessions();
+            currentSession = loadCurrentSession();
+            if (sessions.some(({ id }) => id === currentSession?.id)) {
+                currentSession = null; // the page was closed while finishing it, after it was saved
+                saveCurrentSession();
+            }
+            document.querySelector('main').hidden = false; // first, as what is hidden can't get the focus
+            continueSession();
+            showPracticeStart();
         }
 
         function loadCurrentSession() {
@@ -1954,48 +1972,96 @@
             return value === undefined || isDateText(value);
         }
 
+        // Runs an action on the finished sessions in the database, e.g. store => store.getAll(), and returns its result once it has
+        // fully finished. The mode is 'readonly' or 'readwrite'. If anything goes wrong, nothing is changed and it throws an error.
+        function useSessionStore(mode, action) {
+            let timer = null;
+            return new Promise((resolve, reject) => {
+                let transaction = null;
+                let isTooLate = false;
+                timer = setTimeout(() => {
+                    isTooLate = true;
+                    transaction?.abort();
+                    reject(new Error('The database does not answer.'));
+                }, DATABASE_TIMEOUT);
+
+                const openRequest = indexedDB.open(DATABASE_NAME, 1);
+                openRequest.onupgradeneeded = () => openRequest.result.createObjectStore(SESSION_STORE_NAME, { keyPath: 'id' });
+                openRequest.onerror = () => reject(openRequest.error);
+                openRequest.onsuccess = () => {
+                    const database = openRequest.result;
+                    if (!isTooLate) {
+                        try {
+                            // strict means that it's really on the disk when the browser says so
+                            transaction = database.transaction(SESSION_STORE_NAME, mode, { durability: 'strict' });
+                            transaction.onabort = () => reject(transaction.error);
+                            const request = action(transaction.objectStore(SESSION_STORE_NAME));
+                            transaction.oncomplete = () => resolve(request?.result);
+                        } catch (e) {
+                            transaction?.abort();
+                            reject(e);
+                        }
+                    }
+                    database.close(); // it waits for the transaction. An open database would block changing its format later.
+                };
+            }).finally(() => clearTimeout(timer));
+        }
+
+        // Loads the finished sessions again, e.g. because another browser tab changed them. Returns whether that worked. If not, the
+        // page keeps the ones it has, and shows a message. Sessions that aren't recognized are left alone in the database.
+        async function reloadSessions() {
+            let isLoaded = true;
+            try {
+                const savedSessions = await useSessionStore('readonly', store => store.getAll());
+                sessions = savedSessions.filter(session => isSession(session) && isDateText(session.end))
+                    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+                if (sessions.length < savedSessions.length) {
+                    console.warn(`${savedSessions.length - sessions.length} saved sessions are not recognized`);
+                }
+            } catch (e) {
+                console.warn('Could not load the sessions:', e);
+                isLoaded = false;
+            }
+            document.getElementById('loadError').hidden = isLoaded;
+            showReview();
+            return isLoaded;
+        }
+
         // Adds sessions to the finished ones, or replaces the ones with the same id. This and removeSession() are the only ways to
-        // change them. The list on the page only changes if saving worked, so nothing has to be undone otherwise. Returns (a
-        // promise of) whether it worked.
+        // change them. Saves either all of them or none. Returns whether that worked.
         function putSessions(changedSessions) {
-            const changedById = new Map(changedSessions.map(session => [session.id, session]));
-            return changeSessions(saved => {
-                const savedIds = new Set(saved.map(({ id }) => id));
-                return [...saved.map(session => changedById.get(session.id) ?? session), ...changedSessions.filter(({ id }) => !savedIds.has(id))];
-            });
+            return changeSessions(store => changedSessions.forEach(session => store.put(session)));
         }
 
-        // Deletes a finished session. Returns (a promise of) whether it worked.
+        // deletes a finished session, and returns whether that worked
         function removeSession(sessionId) {
-            return changeSessions(saved => saved.filter(({ id }) => id !== sessionId));
+            return changeSessions(store => store.delete(sessionId));
         }
 
-        // Does the work for these two. It starts from what is saved, in case this browser tab was asleep while another one saved
-        // something. It will be replaced when the sessions move to IndexedDB, see CLAUDE-PLAN-indexeddb.md.
-        async function changeSessions(getChangedList) {
-            const changedList = getChangedList(loadSessions());
-            if (!saveList(SESSIONS_KEY, 'sessions', changedList)) {
+        // does the work for these two, and then shows the changes here and in other browser tabs
+        async function changeSessions(action) {
+            try {
+                await useSessionStore('readwrite', action);
+            } catch (e) {
+                console.warn('Could not save the sessions:', e);
                 return false;
             }
-            sessions = changedList;
-            showReview();
+            await reloadSessions();
+            sessionsChannel?.postMessage('changed');
             return true;
         }
 
-        // loads the sessions again, in case another browser tab changed them
-        async function reloadSessions() {
-            sessions = loadSessions();
-            showReview();
-        }
-
-        // disables a button until an action has finished, so that it can't be clicked twice, and returns the result
-        async function disableDuring(button, action) {
-            button.disabled = true;
-            try {
-                return await action();
-            } finally {
-                button.disabled = false;
+        // Saves a change in the finished sessions for the user, e.g. () => putSessions([session]). If a button was clicked for it,
+        // that is disabled until it's finished, so that it can't be clicked twice. Shows a message if it didn't work, and returns
+        // whether it did.
+        async function trySavingSessions(change, button = null) {
+            button?.toggleAttribute('disabled', true);
+            const isSaved = await change();
+            button?.toggleAttribute('disabled', false);
+            if (!isSaved) {
+                alert('This could not be saved. Your browser\'s storage may be full or blocked.');
             }
+            return isSaved;
         }
 
         // returns whether that worked, see save()
@@ -2472,7 +2538,7 @@
                 notes: activity.notes
             }));
             const session = { ...currentSession, end: new Date().toISOString(), activities };
-            if (!await disableDuring(document.getElementById('finishSessionBtn'), () => putSessions([session]))) {
+            if (!await trySavingSessions(() => putSessions([session]), document.getElementById('finishSessionBtn'))) {
                 return; // it's still the current session, so nothing is lost
             }
             if (currentSession?.id === session.id) { // another browser tab may have closed it in the meantime
@@ -2522,7 +2588,7 @@
 
         // called whenever something in the Review tab changes
         function showReview() {
-            document.getElementById('noSessions').hidden = sessions.length > 0;
+            document.getElementById('noSessions').hidden = sessions.length > 0 || !document.getElementById('loadError').hidden;
             document.getElementById('reviewContent').hidden = sessions.length === 0;
             if (sessions.length === 0 || !reviewPeriod) {
                 return; // nothing to show, or the tab wasn't opened yet
@@ -3044,7 +3110,7 @@
             const before = sessions.find(({ id }) => id === session.id);
             const changedSession = before ? addChangedTime(session, before) : session;
             const wasDaySelected = selectedDay !== null; // saving can change that, if it was the only session of that day
-            if (!await disableDuring(document.getElementById('saveSessionBtn'), () => putSessions([changedSession]))) {
+            if (!await trySavingSessions(() => putSessions([changedSession]), document.getElementById('saveSessionBtn'))) {
                 return; // the changes are still in the form
             }
             // only suggest names that the user typed, for the same reason as in saveEditedRoutine()
@@ -3095,7 +3161,7 @@
             if (!confirm('Are you sure you want to delete this session? This cannot be undone.')) {
                 return;
             }
-            if (await disableDuring(document.getElementById('deleteSessionBtn'), () => removeSession(editedSession.id))) {
+            if (await trySavingSessions(() => removeSession(editedSession.id), document.getElementById('deleteSessionBtn'))) {
                 showView('reviewView');
             }
         }
@@ -3114,7 +3180,11 @@
         // Called by the Save button: downloads a backup file with everything, except for the session in progress. The routines and
         // suggestions aren't loaded again, as they may have changes that couldn't be saved, e.g. because the storage is full.
         async function saveBackupFile() {
-            await reloadSessions(); // in case this browser tab was asleep while another one saved something
+            // in case this browser tab was asleep while another one saved something
+            if (!await reloadSessions()) {
+                closeBackup('The backup file was not saved, as your sessions could not be loaded.');
+                return;
+            }
             const contents = JSON.stringify({ app: 'practiceLog', version: BACKUP_VERSION, activitySuggestions, routines, sessions }, null, 2);
             downloadFile(new Blob([contents], { type: 'application/json' }), `practice-log-backup-${getTimeValues(null).day}.json`);
             closeBackup(`Saved a backup file with ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
@@ -3125,13 +3195,13 @@
         // for each activity, with everything about its session too, so that sorting and filtering the rows works well. This file
         // can't be imported.
         async function exportSpreadsheet() {
-            await reloadSessions(); // for the same reason as above
-            if (sessions.length === 0) {
-                closeBackup('There are no finished sessions to export yet.');
+            const isLoaded = await reloadSessions(); // for the same reason as above
+            if (!isLoaded || sessions.length === 0) {
+                closeBackup(isLoaded ? 'There are no finished sessions to export yet.' : 'Your sessions could not be loaded.');
                 return;
             }
             const rows = [['Date', 'Start', 'Routine', 'Activity', 'Planned minutes', 'Minutes', 'What to do', 'Notes', 'Session notes']];
-            [...sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)).forEach(session => {
+            sessions.forEach(session => {
                 const { day, start } = getTimeValues(session);
                 const routineName = session.routine ? getRoutineName(session.routine) : '';
                 session.activities.forEach(({ name, plannedMinutes, plannedNotes, seconds, notes }) => rows.push(
@@ -3170,7 +3240,7 @@
         //   2. planImport works out what to add and update, without changing anything yet
         //   3. importBackup asks for confirmation, and saves it
 
-        const MAX_IMPORT_SIZE = 20 * 1024 * 1024; // much more than fits in localStorage
+        const MAX_IMPORT_SIZE = 100 * 1024 * 1024; // a file with 10,000 sessions is about 14 MB
         const MAX_NAME_LENGTH = 60; // also in the HTML of the text boxes
 
         // an error with a message for the user, saying why a file can't be imported
@@ -3306,7 +3376,12 @@
 
         // Asks for confirmation, and then saves the lists from readBackup(). Saves either everything or nothing.
         async function importBackup(imported, fileName) {
-            await reloadSessions();
+            const reload = async () => {
+                if (!await reloadSessions()) {
+                    throw new ImportError('Your sessions could not be loaded.');
+                }
+            };
+            await reload();
             const { added, updated } = planImport(imported);
             const addedText = describeImported(added);
             const updatedText = describeImported(updated);
@@ -3319,7 +3394,7 @@
                 return;
             }
 
-            await reloadSessions(); // again, as another browser tab may have saved something in the meantime
+            await reload(); // again, as another browser tab may have saved something in the meantime
             const plan = planImport(imported);
             const oldTexts = [ROUTINES_KEY, ACTIVITY_SUGGESTIONS_KEY].map(key => [key, localStorage.getItem(key)]);
             const saveError = document.getElementById('saveError');

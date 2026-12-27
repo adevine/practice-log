@@ -14,8 +14,6 @@ const createSession = (id, notes, other = {}) => ({
 const createFile = (lists, other = {}) =>
     JSON.stringify({ app: 'practiceLog', version: 1, activitySuggestions: [], routines: [], sessions: [], ...lists, ...other });
 
-const LIST_NAMES = ['activitySuggestions', 'routines', 'sessions'];
-
 async function open(page, savedLists = {}) {
     await page.setNow('2025-03-07T14:00');
     await page.openWith(Object.fromEntries(Object.entries(savedLists).map(([name, list]) => [name, JSON.stringify({ [name]: list })])));
@@ -23,10 +21,13 @@ async function open(page, savedLists = {}) {
     page.dialogs.length = 0;
 }
 
-// The saved lists, or null for those that were never saved
-const getSaved = page => page.run(names =>
-    Object.fromEntries(names.map(name => [name, JSON.parse(localStorage.getItem('practiceLog.' + name))?.[name] ?? null])), LIST_NAMES);
-const getAllSaved = page => page.run(() => JSON.stringify(Object.entries(localStorage).sort()));
+// The saved lists. The routines and suggestions are null if they were never saved.
+const getSaved = async page => ({
+    ...await page.run(() => Object.fromEntries(['activitySuggestions', 'routines']
+        .map(name => [name, JSON.parse(localStorage.getItem('practiceLog.' + name))?.[name] ?? null]))),
+    sessions: await page.getSavedSessions()
+});
+const getAllSaved = page => page.run(async () => JSON.stringify([Object.entries(localStorage).sort(), await testDatabase.read()]));
 
 test('moving everything to a new browser', async t => {
     const page = await openBrowser(t);
@@ -152,7 +153,7 @@ test('files that can\'t be imported', async t => {
         ['a routine with a blank name', createFile({ routines: [createRoutine('x', '  ')] }), wrong('routine 1')],
         ['a wrong changed time', createFile({ routines: [createRoutine('x', 'x', { changedAt: 'now' })] }), wrong('routine 1')],
         ['a suggestion without a name', createFile({ activitySuggestions: [{}] }), wrong('activity suggestion 1')],
-        ['a huge file', ' '.repeat(20 * 1024 * 1024 + 1), 'It is too big to be a backup file from Practice Log.']
+        ['a huge file', ' '.repeat(100 * 1024 * 1024 + 1), 'It is too big to be a backup file from Practice Log.']
     ]) {
         page.dialogs.length = 0;
         await page.importFile(contents);
@@ -203,20 +204,28 @@ test('when the storage is full, or another tab saves something', async t => {
     await page.checkEqual('nothing is imported if a part doesn\'t fit', [page.dialogs.at(-1), await getAllSaved(page) === before, await page.isShown('#saveError'), await page.run(() => [sessions.length, routines.length])],
         ['"practice-log.json" was not imported. This browser\'s storage is full or blocked.', true, false, [1, 1]]);
 
+    // the sessions are saved last, so everything before that has to be put back
     await page.run(() => {
         Storage.prototype.setItem = realSetItem;
+        window.realPut = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+    });
+    await page.importFile(file);
+    await page.checkEqual('nor if the sessions don\'t', [page.dialogs.at(-1), await getAllSaved(page) === before, await page.run(() => [sessions.length, routines.length, activitySuggestions.length])],
+        ['"practice-log.json" was not imported. This browser\'s storage is full or blocked.', true, [1, 1, 7]]);
+
+    await page.run(() => {
+        IDBObjectStore.prototype.put = realPut;
         // another browser tab saves a session while this one is asking
         const realConfirm = window.confirm;
         window.confirm = () => {
             window.confirm = realConfirm;
-            const saved = JSON.parse(localStorage.getItem('practiceLog.sessions'));
-            saved.sessions.push({ ...saved.sessions[0], id: '3' });
-            localStorage.setItem('practiceLog.sessions', JSON.stringify(saved));
+            testDatabase.replace([sessions[0], { ...sessions[0], id: '3' }]);
             return true;
         };
     });
     await page.importFile(file);
-    await page.checkEqual('a session from another tab is kept', (await getSaved(page)).sessions.map(({ id }) => id), ['1', '3', '2']);
+    await page.checkEqual('a session from another tab is kept', (await getSaved(page)).sessions.map(({ id }) => id), ['1', '2', '3']);
 
     await page.run(() => document.getElementById('saveError').hidden = false);
     await page.click('#backupBtn');

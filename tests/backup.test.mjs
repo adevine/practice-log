@@ -28,8 +28,8 @@ async function saveBackup(page) {
 }
 
 // When the routines or sessions with these ids were changed, in minutes after NOW, or null if never
-const getChanged = (page, listName) => page.run((listName, now) =>
-    Object.fromEntries(JSON.parse(localStorage.getItem('practiceLog.' + listName))[listName]
+const getChanged = (page, listName) => page.run(async (listName, now) =>
+    Object.fromEntries((listName === 'sessions' ? await testDatabase.read() : JSON.parse(localStorage.getItem('practiceLog.' + listName))[listName])
         .map(({ id, changedAt }) => [id, changedAt ? Math.floor((new Date(changedAt) - new Date(now)) / 60000) : null])), listName, NOW);
 
 test('the Backup dialog', async t => {
@@ -171,15 +171,14 @@ test('saving when something was changed', async t => {
     // finishing a session
     await page.click('#closeSettingsBtn');
     await page.click('#routineList .solid-btn');
-    await page.run(() => { currentSession.activities[0].seconds = 60; finishSession(); });
+    await page.run(() => { currentSession.activities[0].seconds = 60; return finishSession(); });
     await page.checkEqual('a session that was just finished was never changed', Object.values(await getChanged(page, 'sessions')), [0, null, null]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
 test('a changed time that isn\'t valid', async t => {
     const page = await openBrowser(t);
-    const sessions = { sessions: [createSession('1', 'Scales', { changedAt: 5 })] };
-    await open(page, { sessions });
-    await page.checkEqual('the sessions are kept under another name', await page.run(() =>
-        [sessions.length, JSON.parse(localStorage.getItem('practiceLog.sessions.unrecognized'))]), [0, sessions]);
+    const sessions = [createSession('1', 'Scales', { changedAt: 5 }), createSession('2', 'Etudes')];
+    await open(page, { sessions: { sessions } });
+    await page.checkEqual('that session isn\'t used, but kept', [await page.run(() => sessions.map(({ id }) => id)), await page.getSavedSessions()], [['2'], sessions]);
 });

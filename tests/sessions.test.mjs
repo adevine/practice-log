@@ -17,7 +17,7 @@ const START_BUTTON = '#routineList .solid-btn';
 const inActivity = (number, selector) => `#sessionActivities > li:nth-child(${number}) ${selector}`;
 
 const getSaved = (page, key) => page.run(key => JSON.parse(localStorage.getItem('practiceLog.' + key)), key);
-const getSavedList = async (page, key) => (await getSaved(page, key))[key];
+const getSavedList = async (page, key) => key === 'sessions' ? page.getSavedSessions() : (await getSaved(page, key))[key];
 const isInSession = async page => [await page.isShown('#sessionView'), await page.isShown('#routinesView')].join() === 'true,false';
 const getRows = page => page.run(() => [...document.querySelectorAll('#sessionActivities > li')].map(item =>
     item.matches('.session-step') ? `[${item.querySelector('.session-name').textContent}]` : item.innerText.replace(/\s+/g, ' ').trim()));
@@ -249,7 +249,7 @@ test('discarding a session', async t => {
         [true, ['Are you sure you want to discard this session? This cannot be undone.']]);
     page.acceptDialogs = true;
     await page.click('#discardSessionBtn');
-    await page.checkEqual('nothing is saved', [await isInSession(page), await getSaved(page, 'currentSession'), await getSaved(page, 'sessions')], [false, null, null]);
+    await page.checkEqual('nothing is saved', [await isInSession(page), await getSaved(page, 'currentSession'), await getSavedList(page, 'sessions')], [false, null, []]);
 });
 
 test('renaming an activity', async t => {
@@ -281,7 +281,7 @@ test('saved data', async t => {
         await open(page, { currentSession: unrecognized, sessions: [{ ...good, end: 5 }] });
         await page.checkEqual(`${JSON.stringify(unrecognized)} isn't used, but kept`, [await isInSession(page), await getSaved(page, 'currentSession.unrecognized')], [false, unrecognized]);
     }
-    await page.checkEqual('sessions without a good end aren\'t used either', [await page.run(() => sessions), (await getSaved(page, 'sessions.unrecognized')).sessions.length], [[], 1]);
+    await page.checkEqual('sessions without a good end aren\'t used either', [await page.run(() => sessions), await getSavedList(page, 'sessions')], [[], [{ ...good, end: 5 }]]);
 
     const html = '<img src=x onerror="window.isHacked = true">';
     await open(page, {
@@ -294,35 +294,6 @@ test('saved data', async t => {
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
-test('when the browser\'s storage is full', async t => {
-    const page = await openBrowser(t);
-    await open(page);
-    await page.click(START_BUTTON);
-    await enterMinutes(page, '5');
-    await page.run(() => {
-        window.originalSetItem = Storage.prototype.setItem;
-        Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
-    });
-    await page.click('#finishSessionBtn');
-    await page.checkEqual('there is a message, and the session stays open', [await page.isShown('#saveError'), await isInSession(page)], [true, true]);
-    await page.run(() => Storage.prototype.setItem = window.originalSetItem);
-    await page.click('#finishSessionBtn');
-    await page.checkEqual('it can be finished once there is room', [await page.isShown('#saveError'), await isInSession(page), (await getSavedList(page, 'sessions')).length], [false, false, 1]);
-});
-
-test('clicking Finish twice', async t => {
-    const page = await openBrowser(t);
-    await open(page);
-    await page.click(START_BUTTON);
-    await enterMinutes(page, '5');
-    await page.run(async () => {
-        await Promise.all([finishSession(), finishSession()]); // the second one before the first has saved it
-    });
-    await page.checkEqual('it is saved once', [(await getSavedList(page, 'sessions')).length, await isInSession(page)], [1, false]);
-    await page.checkEqual('the button can be used for the next session', await page.run(() => document.getElementById('finishSessionBtn').disabled), false);
-    await page.checkEqual('there are no errors in the page', page.errors, []);
-});
-
 test('using two browser tabs', async t => {
     const page = await openBrowser(t);
     const session = createSession('1', new Date().toISOString(), [createActivity('Scales', 5, 5)]);
@@ -330,12 +301,10 @@ test('using two browser tabs', async t => {
     await page.saveInOtherTab('currentSession', session);
     await page.checkEqual('a session started there is shown', await getShownNames(page), ['Scales']);
     await page.saveInOtherTab('sessions', {
-        sessions: [createFinished('1', session.start, session.activities), createFinished('0', session.start, session.activities)],
-        other: 5
+        sessions: [createFinished('1', session.start, session.activities), createFinished('0', session.start, session.activities)]
     });
     await page.click('#finishSessionBtn');
     await page.checkEqual('finishing it twice saves it once, and keeps the others', (await getSavedList(page, 'sessions')).map(({ id }) => id).sort(), ['0', '1']);
-    await page.checkEqual('with anything else saved next to them', (await getSaved(page, 'sessions')).other, 5);
 
     await page.click('#newRoutineBtn');
     await page.type('#routineName', 'Typing');

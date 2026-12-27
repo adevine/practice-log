@@ -30,6 +30,7 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 - `activity-suggestions.test.mjs`: the list of activity suggestions in the settings, and how it's saved
 - `routines.test.mjs`: the list of routines, adding, editing and deleting them, and renaming activities in them
 - `sessions.test.mjs`: going through a session step by step, finishing and discarding it, and how it's saved
+- `database.test.mjs`: saving and loading the finished sessions when something goes wrong with the browser's database
 - `timers.test.mjs`: the timers in a session, the bell, and keeping the screen on
 - `import.test.mjs`: importing a backup file, what is kept if something was changed, and files that aren't valid
 - `backup.test.mjs`: the Backup dialog with backup files and the export for a spreadsheet, and saving when a routine or session was last changed

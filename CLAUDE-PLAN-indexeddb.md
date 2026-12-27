@@ -73,7 +73,7 @@ The old sessions aren't moved:
 Each is reviewed before it's committed.
 
 1. [x] Prepare: let all changes go through `putSessions` and `removeSession`, which already have to be waited for, but still use localStorage. Nothing changes for the user, and the existing tests check that.
-2. [ ] Switch those two and loading to IndexedDB, and tell other tabs.
+2. [x] Switch those two and loading to IndexedDB, and tell other tabs.
 3. [ ] Alex saves a backup file on each device. Then it's pushed, and Alex imports the files again, also on a phone.
 4. [ ] Move the decisions to CLAUDE-DECISIONS.md, and correct what it says about localStorage and saving sessions.
 

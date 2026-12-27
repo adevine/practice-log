@@ -138,7 +138,7 @@ test('closing the page while a timer is running', async t => {
     await page.checkEqual('and the bell still rings', await getBellCount(page), 1);
 
     await page.click('#finishSessionBtn');
-    const [{ activities }] = await page.run(() => JSON.parse(localStorage.getItem('practiceLog.sessions')).sessions);
+    const [{ activities }] = await page.getSavedSessions();
     await page.check('Finish includes the time of the running timer', activities[1].seconds >= 660 && activities[1].seconds <= 665, activities);
     await page.checkEqual('and saves nothing about the timer', activities.map(activity => Object.keys(activity).join()), Array(2).fill('name,plannedMinutes,seconds,notes'));
 
