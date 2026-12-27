@@ -107,7 +107,7 @@ Google wants the home page to link to the privacy policy, so the page gets the s
 Each is reviewed before it's committed. Nothing is pushed before step 6, except for the pages in adevine.github.io.
 
 1. [x] An icon for the app, which Google shows when users connect. It's made in the sizes that the installable app needs later too.
-2. [ ] The privacy policy and terms of service in adevine.github.io, and the footer here.
+2. [x] The privacy policy and terms of service in adevine.github.io, and the footer here.
 3. [ ] `google-drive.js`, and connecting and disconnecting in the dialog. Alex tries the popup with the real Google.
 4. [ ] Remember what was deleted and when suggestions changed, and merge with that. Only importing uses it so far.
 5. [ ] The sync itself, and after that the warning with the orange dot.

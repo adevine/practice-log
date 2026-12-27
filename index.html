@@ -949,6 +949,16 @@
             gap: 10px;
         }
 
+        /* ── Footer ──────────────────────────────────────────────────────── */
+        footer {
+            text-align: center;
+            padding: 16px;
+            font-size: 0.75em;
+        }
+        footer, footer a {
+            color: #666;
+        }
+
         /* ── Phones ──────────────────────────────────────────────────────── */
         @media (max-width: 500px) {
             .container {
@@ -1240,6 +1250,11 @@
             </template>
         </section>
     </main>
+
+    <!-- these two pages are in the adevine.github.io repo -->
+    <footer>
+        <a href="/privacy-practicelog.html">Privacy Policy</a> &middot; <a href="/tos-practicelog.html">Terms of Service</a>
+    </footer>
 
     <!-- the settings, opened by the gear button. Clicking outside the dialog closes it too. -->
     <dialog id="settingsDialog" aria-labelledby="settingsHeading" onclick="if (event.target === this) this.close()">

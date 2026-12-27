@@ -32,6 +32,17 @@ test('the icon', async t => {
     await page.checkEqual('it is there for browser tabs and for iPhones', sizes, ['192x192', '180x180']);
 });
 
+test('the footer', async t => {
+    const page = await openBrowser(t);
+    await page.openWith();
+    const links = await page.run(() => [...document.querySelectorAll('footer a')].map(link => link.getAttribute('href')));
+    await page.checkEqual('it has the privacy policy, which Google asks for, and the terms', links, ['/privacy-practicelog.html', '/tos-practicelog.html']);
+    for (const tab of ['Practice', 'Review']) {
+        await page.openTab(tab);
+        await page.checkEqual(`and is shown below ${tab}`, await page.isShown('footer'), true);
+    }
+});
+
 test('the instructions', async t => {
     const page = await openBrowser(t);
     await page.openWith();
