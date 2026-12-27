@@ -2,7 +2,7 @@
 
 Practice Log is a static website, hosted on Github Pages, which allows a user to plan music practice sessions, and also log them to provide a daily history of practice.
 
-**Read the relevant section of [CLAUDE-DECISIONS.md](CLAUDE-DECISIONS.md) before changing how any of these work:** the saved data, the activity suggestions, routines, the current session with its timers and notes from last time, logging and changing sessions, or the Review tab. It explains how they work and why, including what was left out on purpose.
+**Read the relevant section of [CLAUDE-DECISIONS.md](CLAUDE-DECISIONS.md) before changing how any of these work:** the saved data, the activity suggestions, routines, the current session with its timers and notes from last time, logging and changing sessions, the Review tab, or backup files and reports. It explains how they work and why, including what was left out on purpose.
 
 ## Structure of the project and architectural principles
 
@@ -27,7 +27,7 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
 
 ## Security rules
 
-Routines and sessions will be able to come from someone else, through an import or Google Drive, so never trust them. Code running in our page would have access to the Drive token and the data of all the sister apps.
+Routines and sessions can come from someone else, through an import or later Google Drive, so never trust them. Code running in our page would have access to the Drive token and the data of all the sister apps.
 
 - Show anything the user can enter or import (names of activities and routines, notes) with `textContent` or `value`, never by putting it into HTML or into an `onclick`.
 - Check saved and imported data before using it: the right fields, types and ranges. Never overwrite saved data that isn't recognized.
@@ -38,7 +38,7 @@ Routines and sessions will be able to come from someone else, through an import 
 
 Keep this section short: only what is in progress, and ideas for later. The plan for a larger feature gets its own file while it's being built (`CLAUDE-PLAN-<feature>.md`, also listed in `_config.yml`). When it's finished, move the decisions worth keeping to CLAUDE-DECISIONS.md, without the steps and commits, and delete the plan.
 
-In progress: export and import, see [CLAUDE-PLAN-export-import.md](CLAUDE-PLAN-export-import.md).
+In progress: nothing.
 
 Next, in this order, each with its own plan:
 
@@ -49,4 +49,5 @@ Next, in this order, each with its own plan:
 Ideas for later:
 
 - A printable summary of a week or month, for the student's teacher. Its button goes below Reports in the "Backup and reports" dialog.
+- Saving a single routine in a file, e.g. for a teacher to share with students. Backup files and importing them would already work for this.
 - Support practice strategies from "Learn Faster, Perform Better" by Molly Gebrian, such as interleaving and spacing, so that it's more than a time tracker.

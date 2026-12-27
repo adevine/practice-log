@@ -13,7 +13,7 @@ Decisions that aren't obvious from the code, by feature. The ground rules are in
 Left out on purpose:
 
 - Saving a session as a routine. Starting a new routine from an existing one covers most of the uses.
-- Totals per piece. Pieces are only mentioned in the notes. Once there is an export, users who want more can analyze their log elsewhere.
+- Totals per piece. Pieces are only mentioned in the notes. Users who want more can export their sessions for a spreadsheet, and analyze them there.
 - Scheduling, e.g. "Etudes on Tuesday". Might be considered if people ask for it.
 - Streaks, as they punish days of rest.
 
@@ -77,3 +77,41 @@ Notes from last time:
 - Clicking an activity shows everything only for that one: the numbers, the chart and its notes. The chart then also shows when it was last practiced, which is a first step towards practice strategies such as spacing.
 - A session belongs to the day it started, also when it goes past midnight.
 - Weeks start on Monday, to keep the weekend together. The calendar of a month is different on purpose: it starts on the day that is usual in the user's region (`getFirstWeekday`), so that it looks like other calendars.
+
+## Backup and reports
+
+The dialog:
+
+- It opens with the button on the left of the header. These aren't settings, and they would be hidden there below the suggestions. The icon is a tray with an up and a down arrow, as text doesn't fit on phones. It isn't a cloud, as nothing goes to the cloud.
+- It has a part for each purpose. Two export buttons next to each other were confusing, as only one of the files can be imported again. Close is the only green button, so that no part seems more important than the others.
+
+Backup files:
+
+- They are JSON files with everything except for the session in progress, which isn't practice history yet. They are indented, so that they are easy to look at in a text viewer.
+- If a change to the format would make an older page get it wrong, increase `BACKUP_VERSION`. An older page then refuses the file, and asks the user to reload.
+- Saving one also works while the storage is full, and includes changes to routines that couldn't be saved.
+
+Importing only adds and updates, and never deletes anything:
+
+- There is no choice between merging and replacing. In a new browser the result is the same, and in one with its own sessions, replacing is almost never what the user wants. There is no undo either: it can only add too much, or replace something with a newer version.
+- What was deleted after saving the file comes back, as that's what a backup is for.
+- It asks first, with the number of sessions and their dates. This also warns users who get a file from someone else that it has that person's sessions in it.
+- If a session or routine with the same id is different in the file, the one with the latest `changedAt` is kept, or the one in the browser if that doesn't decide it. It's missing if something was never changed, which counts as the oldest. Google Drive syncing will need this too.
+- Saving a form without changing anything doesn't set `changedAt`, as it could otherwise win from a real change in another browser.
+- Routines with the same name but different ids are both kept, as they may really be different.
+- The sample routine and default suggestions are replaced if they were never saved in this browser. Otherwise the untouched sample could win from the user's own version of it, or come back after they deleted it.
+
+What makes importing safe:
+
+- It's all or nothing. `readBackup` checks everything first, and copies only the fields we know. If you add a field to a routine or session, also add it to `copyRoutine` or `copySession`, or it gets lost.
+- Never refuse something that our own page may have saved, as one odd session would make the whole backup useless. That's why an end before the start is accepted, which happens if the computer's clock was changed during a session.
+- The lists are saved one after the other, and the storage may be full at the last one. Then the old ones are put back.
+- It stops if earlier changes couldn't be saved (`saveError` is shown), as it would lose them.
+- Files over 20 MB are refused (`MAX_IMPORT_SIZE`), as localStorage has less room than that. Increase this when the sessions move to IndexedDB.
+
+The export for spreadsheets:
+
+- It's a CSV file that can't be imported, as sessions have too many parts to change them in a spreadsheet and import them again.
+- Every row has everything about its session, also its notes, so that sorting and filtering work well.
+- Minutes are whole numbers, like on the page. In countries that write 10,5, a spreadsheet program could take 10.5 for a date.
+- `createCsvCell` puts a `'` in front of text that starts with `=`, `+`, `-` or `@`, as it would otherwise be a formula. This also changes harmless notes like "- slower", but the notes may come from someone else.
