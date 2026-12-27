@@ -143,6 +143,7 @@ export async function openBrowser(test) {
     let lastCommandId = 0;
     const waitingCommands = new Map();
     let onPageLoaded = null;
+    let finishedDownloads = 0; // not read by a test yet
 
     // Sends a DevTools protocol command to Chrome, see https://chromedevtools.github.io/devtools-protocol/
     const send = (method, params = {}) => new Promise((resolve, reject) => {
@@ -320,9 +321,10 @@ export async function openBrowser(test) {
         // this can be used again for the next download.
         async waitForDownload() {
             for (let i = 0; i < 100; i++) {
-                const [name] = fs.readdirSync(downloadFolder);
-                // Chrome gives files another name until they are complete
-                if (name && !name.endsWith('.crdownload') && !name.startsWith('.')) {
+                // only look for the file when Chrome says that it's complete, as there is an empty one with its name before that
+                if (finishedDownloads > 0) {
+                    finishedDownloads--;
+                    const [name] = fs.readdirSync(downloadFolder).filter(name => !name.startsWith('.'));
                     const filePath = path.join(downloadFolder, name);
                     const contents = fs.readFileSync(filePath, 'utf8');
                     fs.rmSync(filePath);
@@ -372,12 +374,14 @@ export async function openBrowser(test) {
             send('Page.handleJavaScriptDialog', { accept: page.acceptDialogs });
         } else if (method === 'Runtime.exceptionThrown') {
             page.errors.push(params.exceptionDetails.exception?.description);
+        } else if (method === 'Browser.downloadProgress' && params.state === 'completed') {
+            finishedDownloads++;
         }
     };
     await send('Page.enable');
     await send('Runtime.enable');
     await page.setSize(900, 900);
     await page.runBeforeOpening(TEST_DATABASE_SCRIPT);
-    await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadFolder });
+    await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadFolder, eventsEnabled: true });
     return page;
 }
