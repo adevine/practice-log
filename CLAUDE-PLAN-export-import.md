@@ -32,7 +32,7 @@ Import only adds and updates, and never deletes anything:
 Which one is kept, if something is both in the file and in the browser:
 
 - Sessions and routines are the same if they have the same id. If they differ, the one that was changed last is kept.
-- For that, sessions and routines get a new `changedAt`, set whenever an existing one is changed: in its form, or by renaming an activity. If it's missing, it was never changed, which counts as the oldest. If that doesn't decide it, the one in the browser is kept.
+- For that, sessions and routines get a new `changedAt`, set whenever an existing one is changed: in its form, or by renaming an activity. Saving a form without changing anything doesn't count. If it's missing, it was never changed, which counts as the oldest. If that doesn't decide it, the one in the browser is kept.
 - Google Drive syncing will need `changedAt` too, and it can't be filled in afterwards. So it's better to start saving it now.
 - Routines with the same name but different ids are both kept, as they may really be different ones. The user can delete one.
 - Suggestions are the same if their names are the same (`isSameName`). Missing ones are added.
@@ -52,6 +52,7 @@ Which one is kept, if something is both in the file and in the browser:
 }
 ```
 
+- The file is indented, so that it's easy to look at in a text viewer.
 - If the version is higher than the page knows, the import stops and asks the user to reload the page. So a change that an older page would get wrong needs a higher version.
 
 `practice-log-2026-12-26.csv`, with one row per activity, and the oldest session first:
@@ -86,7 +87,7 @@ An imported file can come from anyone. See also the security rules in CLAUDE.md.
 
 Each is reviewed before it's committed.
 
-1. [ ] Save `changedAt`, and add the Backup button with its dialog and Export. The test helpers need to be able to wait for a download, see practice-roulette's `waitForDownload`.
+1. [x] Save `changedAt`, and add the Backup button with its dialog and Export. The test helpers need to be able to wait for a download, see practice-roulette's `waitForDownload`.
 2. [ ] Import. The test helpers need to be able to choose a file, also from practice-roulette.
 3. [ ] Export sessions for a spreadsheet.
 4. [ ] Mention it in the instructions (Alex edits the text), and move the decisions to CLAUDE-DECISIONS.md.

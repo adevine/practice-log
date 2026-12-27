@@ -20,7 +20,8 @@ async function open(page, savedData = {}) {
 }
 
 const inRow = (number, selector) => `#sessionRows li:nth-child(${number}) ${selector}`;
-const getSessions = page => page.run(() => JSON.parse(localStorage.getItem('practiceLog.sessions'))?.sessions ?? []);
+// without the time they were changed, which backup.test.mjs checks
+const getSessions = page => page.run(() => (JSON.parse(localStorage.getItem('practiceLog.sessions'))?.sessions ?? []).map(({ changedAt, ...session }) => session));
 const getValues = (page, selector) => page.run(selector => [...document.querySelectorAll(selector)].map(({ value }) => value), selector);
 const getTimes = page => getValues(page, '.session-times input');
 const isFormShown = page => page.isShown('#sessionForm');

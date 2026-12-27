@@ -27,21 +27,21 @@
         }
         header {
             background-color: var(--green);
-            position: relative; /* for the settings button on its right */
+            position: relative; /* for the buttons on its left and right */
         }
         .title {
             display: flex;
             justify-content: center;
             align-items: center;
             gap: 10px;
-            padding: 14px 60px; /* room on both sides for the settings button, keeping the heading centered */
+            padding: 14px 60px; /* room for the buttons on both sides */
         }
         h1 {
             color: white;
             margin: 0;
             font-size: clamp(1.05rem, 5vw, 2rem); /* small enough for one line on a phone */
         }
-        /* the round buttons in the header: ? shows or hides the instructions, and the gear opens the settings */
+        /* the round buttons in the header: the tray opens the backup, ? shows or hides the instructions, and the gear opens the settings */
         .round-btn {
             flex-shrink: 0;
             display: flex;
@@ -60,11 +60,17 @@
         .round-btn[aria-expanded="true"] {
             background-color: rgba(255, 255, 255, 0.35);
         }
+        #backupBtn,
         #settingsBtn {
             position: absolute;
-            right: 15px;
             top: 50%;
             transform: translateY(-50%);
+        }
+        #backupBtn {
+            left: 15px;
+        }
+        #settingsBtn {
+            right: 15px;
         }
 
         /* ── Tabs: Practice and Review ───────────────────────────────────── */
@@ -860,7 +866,9 @@
             bottom: 24px;
             left: 50%;
             transform: translateX(-50%);
-            max-width: calc(100vw - 60px);
+            box-sizing: border-box;
+            width: max-content;
+            max-width: calc(100vw - 24px);
             padding: 10px 18px;
             border-radius: 5px;
             background-color: #333;
@@ -875,27 +883,27 @@
             text-align: center;
         }
 
-        /* ── Settings ────────────────────────────────────────────────────── */
-        #settingsDialog {
+        /* ── Dialogs: the settings and the backup ────────────────────────── */
+        dialog {
             box-sizing: border-box;
             width: 460px;
             max-width: calc(100vw - 24px);
-            padding: 0; /* the padding is on .settings, so that only clicks outside the dialog close it */
+            padding: 0; /* the padding is on .dialog-content, so that only clicks outside the dialog close it */
             border: none;
             border-radius: 10px;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
             color: #333;
         }
-        #settingsDialog::backdrop {
+        dialog::backdrop {
             background-color: rgba(0, 0, 0, 0.4);
         }
-        .settings {
+        .dialog-content {
             padding: 20px;
         }
-        .settings h2 {
+        .dialog-content h2 {
             margin: 0;
         }
-        .settings h3 {
+        .dialog-content h3 {
             margin: 20px 0 8px;
             font-size: 1em;
         }
@@ -924,15 +932,19 @@
             width: 64px; /* the same for all, so that the text boxes line up */
             padding: 9px 0;
         }
-        #closeSettingsBtn {
+        .close-dialog-btn {
             display: block;
             margin: 20px 0 0 auto;
             padding: 12px 24px;
             background-color: var(--green);
             font-size: 1em;
         }
-        #closeSettingsBtn:hover {
+        .close-dialog-btn:hover {
             background-color: var(--green-hover);
+        }
+
+        #backupDialog .help-text {
+            margin: 12px 0 16px;
         }
 
         /* ── Phones ──────────────────────────────────────────────────────── */
@@ -963,6 +975,12 @@
 </head>
 <body>
     <header>
+        <button id="backupBtn" class="round-btn" onclick="openBackup()" title="Backup" aria-label="Backup">
+            <!-- a tray, with an arrow going out and one going in -->
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 13V3M4.8 6.2L8 3l3.2 3.2M16 3v10M12.8 9.8L16 13l3.2-3.2M3 16v5h18v-5"></path>
+            </svg>
+        </button>
         <div class="title">
             <h1>Practice Log</h1>
             <!-- shows or hides the instructions at the top of the card (see toggleInstructions()) -->
@@ -1220,7 +1238,7 @@
 
     <!-- the settings, opened by the gear button. Clicking outside the dialog closes it too. -->
     <dialog id="settingsDialog" aria-labelledby="settingsHeading" onclick="if (event.target === this) this.close()">
-        <div class="settings">
+        <div class="dialog-content">
             <!-- the heading gets the focus when the dialog opens. Otherwise the first text box would, which opens the
                  keyboard on phones. -->
             <h2 id="settingsHeading" tabindex="-1" autofocus>Settings</h2>
@@ -1235,7 +1253,17 @@
                 <button id="addSuggestionBtn" class="outlined-btn">Add</button>
             </form>
 
-            <button id="closeSettingsBtn" onclick="closeSettings()">Done</button>
+            <button id="closeSettingsBtn" class="close-dialog-btn" onclick="closeSettings()">Done</button>
+        </div>
+    </dialog>
+
+    <!-- saving everything in a file, opened by the button with the tray. Clicking outside the dialog closes it too. -->
+    <dialog id="backupDialog" aria-labelledby="backupHeading" onclick="if (event.target === this) this.close()">
+        <div class="dialog-content">
+            <h2 id="backupHeading" tabindex="-1" autofocus>Backup</h2>
+            <p class="help-text">Your sessions and routines are only saved in this browser. Export them to a file now and then, so that you don't lose your practice history.</p>
+            <button id="exportBtn" class="outlined-btn" onclick="exportEverything()">Export</button>
+            <button id="closeBackupBtn" class="close-dialog-btn" onclick="document.getElementById('backupDialog').close()">Done</button>
         </div>
     </dialog>
 
@@ -1252,8 +1280,11 @@
         // saved with them later, without changing the format.
 
         const ACTIVITY_SUGGESTIONS_KEY = 'practiceLog.activitySuggestions'; // { activitySuggestions: [{ name }] }
-        const ROUTINES_KEY = 'practiceLog.routines'; // { routines: [{ id, name, activities: [{ name, minutes, notes }] }] }
-        // Finished sessions: { sessions: [{ id, start, end, routine: { id, name }, notes,
+        // Routines: { routines: [{ id, name, changedAt, activities: [{ name, minutes, notes }] }] }
+        // Routines and finished sessions have a changedAt if they were changed after they were first saved. It's a text like the
+        // start of a session, and decides which one is kept if a file or another browser has a different version.
+        const ROUTINES_KEY = 'practiceLog.routines';
+        // Finished sessions: { sessions: [{ id, start, end, changedAt, routine: { id, name }, notes,
         //     activities: [{ name, plannedMinutes, plannedNotes, seconds, notes }] }] }
         // The start and end are texts like "2026-12-25T16:30:00.000Z". plannedMinutes is 0 for activities that weren't in the
         // routine, and seconds is the time practiced, which is 0 for skipped activities. The routine is null for sessions that
@@ -1307,6 +1338,13 @@
         function saveList(key, listName, list) {
             const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
             return save(key, { ...loadSaved(key, isObject, {}), [listName]: list });
+        }
+
+        // Returns a routine or session with the time it was changed, which is now. If it's the same as before, that doesn't count,
+        // as it could otherwise replace a real change from another browser.
+        function addChangedTime(item, before) {
+            const getContent = ({ changedAt, ...content }) => JSON.stringify(content);
+            return getContent(item) === getContent(before) ? before : { ...item, changedAt: new Date().toISOString() };
         }
 
         // When something is saved in another browser tab, use it here too. Otherwise the next save in this tab would undo it.
@@ -1413,6 +1451,11 @@
             element.className = className;
             element.textContent = text;
             return element;
+        }
+
+        // e.g. "1 session" or "3 sessions"
+        function formatCount(count, noun) {
+            return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
         }
 
         // shows a short message at the bottom of the screen for a few seconds
@@ -1554,14 +1597,16 @@
             const sessionCount = allSessions.filter(isUsedIn).length;
             const places = [];
             if (routineCount > 0) {
-                places.push(routineCount === 1 ? '1 routine' : `${routineCount} routines`);
+                places.push(formatCount(routineCount, 'routine'));
             }
             if (sessionCount > 0) {
-                places.push(sessionCount === 1 ? '1 session' : `${sessionCount} sessions`);
+                places.push(formatCount(sessionCount, 'session'));
             }
             if (places.length === 0 || !confirm(`Also rename "${oldName}" to "${newName}" in ${places.join(' and ')}?`)) {
                 return;
             }
+            const changedAt = new Date().toISOString();
+            [...routines, ...sessions].filter(isUsedIn).forEach(item => item.changedAt = changedAt); // not the current session
             [...routines, ...allSessions].flatMap(({ activities }) => activities).forEach(activity => {
                 if (isSameName(activity.name, oldName)) {
                     activity.name = newName;
@@ -1616,7 +1661,7 @@
         }
 
         function isRoutine(value) {
-            return isName(value?.id) && isName(value.name) && Array.isArray(value.activities) &&
+            return isName(value?.id) && isName(value.name) && isDateTextOrMissing(value.changedAt) && Array.isArray(value.activities) &&
                 value.activities.every(activity => isName(activity?.name) && Number.isInteger(activity.minutes) &&
                     activity.minutes >= 1 && activity.minutes <= MAX_ACTIVITY_MINUTES && isTextOrMissing(activity.notes));
         }
@@ -1820,7 +1865,7 @@
                 .forEach(({ name }) => addActivitySuggestion(name));
 
             if (index >= 0) {
-                routines[index] = routine;
+                routines[index] = addChangedTime(routine, routines[index]);
             } else {
                 routines.push(routine);
             }
@@ -1872,14 +1917,15 @@
         function loadCurrentSession() {
             const isValid = session => isSession(session) &&
                 session.activities.every(({ status, timerStart }) => [undefined, 'done', 'skipped'].includes(status) &&
-                    (timerStart === undefined || isDateText(timerStart))) &&
+                    isDateTextOrMissing(timerStart)) &&
                 session.activities.filter(({ timerStart }) => timerStart).length <= 1;
             return loadSaved(CURRENT_SESSION_KEY, value => value === null || isValid(value), null);
         }
 
         function isSession(value) {
             const isRoutineOrNone = routine => (routine ?? null) === null || (isName(routine.id) && isName(routine.name));
-            return isName(value?.id) && isDateText(value.start) && isRoutineOrNone(value.routine) && typeof value.notes === 'string' &&
+            return isName(value?.id) && isDateText(value.start) && isDateTextOrMissing(value.changedAt) &&
+                isRoutineOrNone(value.routine) && typeof value.notes === 'string' &&
                 Array.isArray(value.activities) && value.activities.every(activity =>
                     isName(activity?.name) && typeof activity.notes === 'string' && isTextOrMissing(activity.plannedNotes) &&
                     Number.isInteger(activity.plannedMinutes) && activity.plannedMinutes >= 0 && activity.plannedMinutes <= MAX_ACTIVITY_MINUTES &&
@@ -1888,6 +1934,10 @@
 
         function isDateText(value) {
             return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+        }
+
+        function isDateTextOrMissing(value) {
+            return value === undefined || isDateText(value);
         }
 
         // returns whether that worked, see save()
@@ -2946,7 +2996,7 @@
             sessions = loadSessions();
             const index = sessions.findIndex(({ id }) => id === session.id);
             if (index >= 0) {
-                sessions[index] = session;
+                sessions[index] = addChangedTime(session, sessions[index]);
             } else {
                 sessions.push(session);
             }
@@ -3007,6 +3057,38 @@
             sessions = loadSessions().filter(({ id }) => id !== editedSession.id);
             saveSessions();
             showView('reviewView');
+        }
+
+        // ── Backup: exporting everything ────────────────────────────────────
+        // The file has the lists as they are saved, see the top of the script:
+        // { app, version, activitySuggestions: [...], routines: [...], sessions: [...] }
+
+        const EXPORT_VERSION = 1; // needs to be higher if the format changes so much that an older page would get it wrong
+
+        // called by the button with the tray in the header
+        function openBackup() {
+            document.getElementById('backupDialog').showModal();
+        }
+
+        // Called by the Export button: downloads a file with everything, except for the session in progress. The routines and
+        // suggestions aren't loaded again, as they may have changes that couldn't be saved, e.g. because the storage is full.
+        function exportEverything() {
+            sessions = loadSessions(); // in case this browser tab was asleep while another one saved something
+            const contents = JSON.stringify({ app: 'practiceLog', version: EXPORT_VERSION, activitySuggestions, routines, sessions }, null, 2);
+            downloadFile(new Blob([contents], { type: 'application/json' }), `practice-log-${getTimeValues(null).day}.json`);
+            document.getElementById('backupDialog').close(); // it would cover the message
+            showToast(`Exported ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
+                (currentSession ? ' The session in progress isn\'t included.' : ''));
+        }
+
+        // makes the browser download a file with the given contents, which are a Blob
+        function downloadFile(contents, fileName) {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(contents);
+            link.download = fileName;
+            link.click();
+            // the browser may still be reading the file after click() returns, so only clean up a minute later
+            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
         }
     </script>
 </body>

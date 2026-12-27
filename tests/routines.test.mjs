@@ -10,7 +10,8 @@ const openWithRoutines = (page, ...routines) => page.openWith({ routines: JSON.s
 const editButton = number => `#routineList li:nth-child(${number}) .outlined-btn`;
 const inRow = (number, selector) => `#activityRows li:nth-child(${number}) ${selector}`;
 
-const getSaved = page => page.run(() => JSON.parse(localStorage.getItem('practiceLog.routines')).routines);
+// without the time they were changed, which backup.test.mjs checks
+const getSaved = page => page.run(() => JSON.parse(localStorage.getItem('practiceLog.routines')).routines.map(({ changedAt, ...routine }) => routine));
 const getSuggestions = page => page.run(() => activitySuggestions.map(({ name }) => name));
 
 // What the list shows, e.g. "Short 1 h 5 min Scales 5 · Etudes 10 · New Songs 50"

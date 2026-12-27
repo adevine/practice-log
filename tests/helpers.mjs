@@ -104,6 +104,8 @@ export async function openBrowser(test) {
     test.after(webServer.stop);
     const chrome = await startChrome();
     test.after(chrome.stop);
+    const downloadFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'practice-log-test-'));
+    test.after(() => fs.rmSync(downloadFolder, { recursive: true }));
 
     const tabs = await (await fetch(`http://${chrome.host}/json`, { signal: AbortSignal.timeout(COMMAND_TIMEOUT) })).json();
     const socket = new WebSocket(tabs.find(({ type }) => type === 'page').webSocketDebuggerUrl);
@@ -258,6 +260,23 @@ export async function openBrowser(test) {
         text: selector => page.run(selector => document.querySelector(selector).textContent.trim(), selector),
         isShown: selector => page.run(selector => document.querySelector(selector).checkVisibility(), selector),
 
+        // Waits until the page has downloaded a file, and returns its { name, contents }. The file is then deleted, so that
+        // this can be used again for the next download.
+        async waitForDownload() {
+            for (let i = 0; i < 100; i++) {
+                const [name] = fs.readdirSync(downloadFolder);
+                // Chrome gives files another name until they are complete
+                if (name && !name.endsWith('.crdownload') && !name.startsWith('.')) {
+                    const filePath = path.join(downloadFolder, name);
+                    const contents = fs.readFileSync(filePath, 'utf8');
+                    fs.rmSync(filePath);
+                    return { name, contents };
+                }
+                await sleep(50);
+            }
+            throw new Error('Waited 5 seconds in vain for a download');
+        },
+
         // Changes the size of the window, e.g. to that of a phone
         setSize: (width, height) =>
             send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 }),
@@ -292,5 +311,6 @@ export async function openBrowser(test) {
     await send('Page.enable');
     await send('Runtime.enable');
     await page.setSize(900, 900);
+    await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadFolder });
     return page;
 }

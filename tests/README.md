@@ -26,11 +26,12 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 
 ## What's tested
 
-- `header.test.mjs`: the title bar with its `?` and settings buttons, and the tabs
+- `header.test.mjs`: the title bar with its buttons, and the tabs
 - `activity-suggestions.test.mjs`: the list of activity suggestions in the settings, and how it's saved
 - `routines.test.mjs`: the list of routines, adding, editing and deleting them, and renaming activities in them
 - `sessions.test.mjs`: going through a session step by step, finishing and discarding it, and how it's saved
 - `timers.test.mjs`: the timers in a session, the bell, and keeping the screen on
+- `backup.test.mjs`: the Backup dialog with Export, and saving when a routine or session was last changed
 - `review.test.mjs`: the Review tab with a week, month or year of practice, and logging, changing and deleting a session there
 
 ## Good to know

@@ -43,7 +43,7 @@ In progress: export and import, see [CLAUDE-PLAN-export-import.md](CLAUDE-PLAN-e
 Next, in this order, each with its own plan:
 
 1. Moving the finished sessions from localStorage to IndexedDB, which has more room.
-2. Google Drive syncing. Together with this, show a warning text if there are sessions that aren't backed up, i.e. neither synced nor exported since they were added or changed. The text goes in the Backup dialog, with a small sign on the Backup button that is easy to notice and doesn't depend on color alone.
+2. Google Drive syncing. Together with this, show a warning text if there are sessions that aren't backed up, i.e. neither synced nor exported since they were added or changed. The text goes in the Backup dialog, with an orange dot on the Backup button, as in `scratch/backup-icons-mockup.html` (only on Alex's computer).
 3. The installable app. Copy the rules for this from the sister projects to this file, e.g. that new files must be added to `FILES` in service-worker.js.
 
 Ideas for later:

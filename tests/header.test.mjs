@@ -1,4 +1,4 @@
-// The title bar with its ? and settings buttons, and the tabs
+// The title bar with its buttons, and the tabs
 
 import { test } from 'node:test';
 import { openBrowser } from './helpers.mjs';
@@ -60,10 +60,11 @@ test('the title bar on a phone', async t => {
     await page.openWith();
     const layout = await page.run(() => ({
         overflow: document.documentElement.scrollWidth - innerWidth,
-        gap: document.getElementById('settingsBtn').getBoundingClientRect().left - document.getElementById('helpBtn').getBoundingClientRect().right,
+        gapLeft: document.querySelector('h1').getBoundingClientRect().left - document.getElementById('backupBtn').getBoundingClientRect().right,
+        gapRight: document.getElementById('settingsBtn').getBoundingClientRect().left - document.getElementById('helpBtn').getBoundingClientRect().right,
         headingLines: document.querySelector('h1').getClientRects().length && Math.round(document.querySelector('h1').offsetHeight / parseFloat(getComputedStyle(document.querySelector('h1')).fontSize))
     }));
     await page.check('nothing is wider than the screen', layout.overflow <= 0, layout);
-    await page.check('the buttons don\'t touch each other', layout.gap > 0, layout);
+    await page.check('the buttons and the heading don\'t touch each other', layout.gapLeft > 0 && layout.gapRight > 0, layout);
     await page.check('the heading is on one line', layout.headingLines === 1, layout);
 });
