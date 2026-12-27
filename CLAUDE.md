@@ -38,13 +38,12 @@ Routines and sessions can come from someone else, through an import or later Goo
 
 Keep this section short: only what is in progress, and ideas for later. The plan for a larger feature gets its own file while it's being built (`CLAUDE-PLAN-<feature>.md`, also listed in `_config.yml`). When it's finished, move the decisions worth keeping to CLAUDE-DECISIONS.md, without the steps and commits, and delete the plan.
 
-In progress: nothing.
+In progress: moving the finished sessions from localStorage to IndexedDB, see [CLAUDE-PLAN-indexeddb.md](CLAUDE-PLAN-indexeddb.md).
 
 Next, in this order, each with its own plan:
 
-1. Moving the finished sessions from localStorage to IndexedDB, which has more room.
-2. Google Drive syncing. Together with this, show a warning text if there are sessions that aren't backed up, i.e. neither synced nor exported since they were added or changed. The syncing gets its own part in the "Backup and reports" dialog, between Backup and Reports. The warning goes in that dialog too, with an orange dot on the button that opens it, as in `scratch/backup-icons-mockup.html` (only on Alex's computer).
-3. The installable app. Copy the rules for this from the sister projects to this file, e.g. that new files must be added to `FILES` in service-worker.js.
+1. Google Drive syncing. Together with this, show a warning text if there are sessions that aren't backed up, i.e. neither synced nor exported since they were added or changed. The syncing gets its own part in the "Backup and reports" dialog, between Backup and Reports. The warning goes in that dialog too, with an orange dot on the button that opens it, as in `scratch/backup-icons-mockup.html` (only on Alex's computer).
+2. The installable app. Copy the rules for this from the sister projects to this file, e.g. that new files must be added to `FILES` in service-worker.js.
 
 Ideas for later:
 

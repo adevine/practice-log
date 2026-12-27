@@ -2,5 +2,6 @@
 exclude:
     - CLAUDE.md
     - CLAUDE-DECISIONS.md
+    - CLAUDE-PLAN-indexeddb.md
     - README.md
     - tests
