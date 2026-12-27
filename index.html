@@ -1370,8 +1370,7 @@
                 showRoutines();
                 showReview(); // it has the names of routines
             } else if (event.key === SESSIONS_KEY) {
-                sessions = loadSessions();
-                showReview();
+                reloadSessions();
             } else if (event.key === CURRENT_SESSION_KEY) {
                 currentSession = loadCurrentSession();
                 continueSession();
@@ -1602,7 +1601,7 @@
         }
 
         // after a suggestion was renamed: asks whether to rename the activity in the routines and sessions that use it too
-        function offerToRenameActivity(oldName, newName) {
+        async function offerToRenameActivity(oldName, newName) {
             const isUsedIn = ({ activities }) => activities.some(({ name }) => isSameName(name, oldName));
             const allSessions = currentSession ? [...sessions, currentSession] : sessions;
             const routineCount = routines.filter(isUsedIn).length;
@@ -1618,21 +1617,24 @@
                 return;
             }
             const changedAt = new Date().toISOString();
-            [...routines, ...sessions].filter(isUsedIn).forEach(item => item.changedAt = changedAt); // not the current session
-            [...routines, ...allSessions].flatMap(({ activities }) => activities).forEach(activity => {
-                if (isSameName(activity.name, oldName)) {
-                    activity.name = newName;
-                }
+            const rename = item => ({
+                ...item,
+                changedAt,
+                activities: item.activities.map(activity => isSameName(activity.name, oldName) ? { ...activity, name: newName } : activity)
             });
+            const usedSessions = sessions.filter(isUsedIn);
+            if (usedSessions.length > 0 && !await putSessions(usedSessions.map(rename))) {
+                return;
+            }
             if (routineCount > 0) {
+                routines = routines.map(routine => isUsedIn(routine) ? rename(routine) : routine);
                 saveRoutines();
             }
-            if (sessionCount > 0) {
-                saveSessions();
-                if (currentSession) {
-                    saveCurrentSession();
-                    showSession();
-                }
+            if (currentSession && isUsedIn(currentSession)) {
+                // changes the activities themselves, as they are linked to what is on the page
+                currentSession.activities.filter(({ name }) => isSameName(name, oldName)).forEach(activity => activity.name = newName);
+                saveCurrentSession();
+                showSession();
             }
             // and in the routine or session being edited, as saving that would otherwise bring back the old name
             document.querySelectorAll('input.activity-name').forEach(input => {
@@ -1952,11 +1954,48 @@
             return value === undefined || isDateText(value);
         }
 
-        // returns whether that worked, see save()
-        function saveSessions() {
-            const isSaved = saveList(SESSIONS_KEY, 'sessions', sessions);
+        // Adds sessions to the finished ones, or replaces the ones with the same id. This and removeSession() are the only ways to
+        // change them. The list on the page only changes if saving worked, so nothing has to be undone otherwise. Returns (a
+        // promise of) whether it worked.
+        function putSessions(changedSessions) {
+            const changedById = new Map(changedSessions.map(session => [session.id, session]));
+            return changeSessions(saved => {
+                const savedIds = new Set(saved.map(({ id }) => id));
+                return [...saved.map(session => changedById.get(session.id) ?? session), ...changedSessions.filter(({ id }) => !savedIds.has(id))];
+            });
+        }
+
+        // Deletes a finished session. Returns (a promise of) whether it worked.
+        function removeSession(sessionId) {
+            return changeSessions(saved => saved.filter(({ id }) => id !== sessionId));
+        }
+
+        // Does the work for these two. It starts from what is saved, in case this browser tab was asleep while another one saved
+        // something. It will be replaced when the sessions move to IndexedDB, see CLAUDE-PLAN-indexeddb.md.
+        async function changeSessions(getChangedList) {
+            const changedList = getChangedList(loadSessions());
+            if (!saveList(SESSIONS_KEY, 'sessions', changedList)) {
+                return false;
+            }
+            sessions = changedList;
             showReview();
-            return isSaved;
+            return true;
+        }
+
+        // loads the sessions again, in case another browser tab changed them
+        async function reloadSessions() {
+            sessions = loadSessions();
+            showReview();
+        }
+
+        // disables a button until an action has finished, so that it can't be clicked twice, and returns the result
+        async function disableDuring(button, action) {
+            button.disabled = true;
+            try {
+                return await action();
+            } finally {
+                button.disabled = false;
+            }
         }
 
         // returns whether that worked, see save()
@@ -2419,15 +2458,12 @@
         }
 
         // called by the Finish button: moves the current session to the finished ones
-        function finishSession() {
+        async function finishSession() {
             const minutes = getSessionMinutes(currentSession);
             document.getElementById('sessionError').hidden = minutes > 0;
             if (minutes === 0) {
                 return;
             }
-            // Load the sessions again first, in case this browser tab was asleep while another one saved something.
-            // Without the current one, in case that is where it was finished.
-            sessions = loadSessions().filter(({ id }) => id !== currentSession.id);
             const activities = currentSession.activities.map(activity => ({
                 name: activity.name,
                 plannedMinutes: activity.plannedMinutes,
@@ -2435,12 +2471,13 @@
                 seconds: activity.status === 'skipped' ? 0 : getSeconds(activity),
                 notes: activity.notes
             }));
-            sessions.push({ ...currentSession, end: new Date().toISOString(), activities });
-            if (!saveSessions()) {
-                sessions.pop(); // it's still the current session, so nothing is lost
-                return;
+            const session = { ...currentSession, end: new Date().toISOString(), activities };
+            if (!await disableDuring(document.getElementById('finishSessionBtn'), () => putSessions([session]))) {
+                return; // it's still the current session, so nothing is lost
             }
-            closeSession();
+            if (currentSession?.id === session.id) { // another browser tab may have closed it in the meantime
+                closeSession();
+            }
             showToast(`Session saved: ${formatMinutes(minutes)}`);
         }
 
@@ -2981,7 +3018,7 @@
         }
 
         // called by the Save button of the form
-        function saveSessionForm() {
+        async function saveSessionForm() {
             // an activity without a name is left out, but not if that would lose the minutes or notes that were typed for it
             const rows = [...document.querySelectorAll('#sessionRows .activity-row')];
             rows.forEach(row => {
@@ -3004,19 +3041,11 @@
                 notes: document.getElementById('sessionFormNotes').value,
                 activities
             };
-            // load them again first, in case this browser tab was asleep while another one saved something
-            sessions = loadSessions();
-            const index = sessions.findIndex(({ id }) => id === session.id);
-            if (index >= 0) {
-                sessions[index] = addChangedTime(session, sessions[index]);
-            } else {
-                sessions.push(session);
-            }
+            const before = sessions.find(({ id }) => id === session.id);
+            const changedSession = before ? addChangedTime(session, before) : session;
             const wasDaySelected = selectedDay !== null; // saving can change that, if it was the only session of that day
-            if (!saveSessions()) {
-                sessions = loadSessions(); // without the changes, which are still in the form
-                showReview();
-                return;
+            if (!await disableDuring(document.getElementById('saveSessionBtn'), () => putSessions([changedSession]))) {
+                return; // the changes are still in the form
             }
             // only suggest names that the user typed, for the same reason as in saveEditedRoutine()
             rows.forEach(row => {
@@ -3062,13 +3091,13 @@
         }
 
         // called by the Delete button of the form
-        function deleteEditedSession() {
+        async function deleteEditedSession() {
             if (!confirm('Are you sure you want to delete this session? This cannot be undone.')) {
                 return;
             }
-            sessions = loadSessions().filter(({ id }) => id !== editedSession.id);
-            saveSessions();
-            showView('reviewView');
+            if (await disableDuring(document.getElementById('deleteSessionBtn'), () => removeSession(editedSession.id))) {
+                showView('reviewView');
+            }
         }
 
         // ── Backup and reports: saving files ────────────────────────────────
@@ -3084,8 +3113,8 @@
 
         // Called by the Save button: downloads a backup file with everything, except for the session in progress. The routines and
         // suggestions aren't loaded again, as they may have changes that couldn't be saved, e.g. because the storage is full.
-        function saveBackupFile() {
-            sessions = loadSessions(); // in case this browser tab was asleep while another one saved something
+        async function saveBackupFile() {
+            await reloadSessions(); // in case this browser tab was asleep while another one saved something
             const contents = JSON.stringify({ app: 'practiceLog', version: BACKUP_VERSION, activitySuggestions, routines, sessions }, null, 2);
             downloadFile(new Blob([contents], { type: 'application/json' }), `practice-log-backup-${getTimeValues(null).day}.json`);
             closeBackup(`Saved a backup file with ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
@@ -3095,8 +3124,8 @@
         // Called by the button for a spreadsheet: downloads the finished sessions as a CSV file, the oldest first. It has one row
         // for each activity, with everything about its session too, so that sorting and filtering the rows works well. This file
         // can't be imported.
-        function exportSpreadsheet() {
-            sessions = loadSessions(); // for the same reason as above
+        async function exportSpreadsheet() {
+            await reloadSessions(); // for the same reason as above
             if (sessions.length === 0) {
                 closeBackup('There are no finished sessions to export yet.');
                 return;
@@ -3160,7 +3189,7 @@
                 if (file.size > MAX_IMPORT_SIZE) {
                     throw new ImportError('It is too big to be a backup file from Practice Log.');
                 }
-                importBackup(readBackup(await file.text()), file.name);
+                await importBackup(readBackup(await file.text()), file.name);
             } catch (e) {
                 console.warn('Import failed:', e);
                 alert(`"${file.name}" was not imported. ${e instanceof ImportError ? e.message : 'Something went wrong while reading it.'}`);
@@ -3237,18 +3266,18 @@
             };
         }
 
-        // Works out what importing the lists from readBackup() would do. Returns the new lists, and what is added and updated.
+        // Works out what importing the lists from readBackup() would do. Returns the new lists of routines and suggestions, and what is
+        // added and updated.
         function planImport(imported) {
             const suggestions = loadActivitySuggestions();
             const newSuggestions = imported.activitySuggestions.filter(({ name }) => !suggestions.some(other => isSameName(other.name, name)));
             const newRoutines = planListImport(loadRoutines(), imported.routines, copyRoutine, isNeverSaved(ROUTINES_KEY));
-            const newSessions = planListImport(loadSessions(), imported.sessions, copySession, false);
+            const newSessions = planListImport(sessions, imported.sessions, copySession, false);
             return {
                 // Default suggestions that were never saved here are replaced. Otherwise ones that the user deleted would come back.
                 activitySuggestions: isNeverSaved(ACTIVITY_SUGGESTIONS_KEY) && imported.activitySuggestions.length > 0
                     ? imported.activitySuggestions : [...suggestions, ...newSuggestions],
                 routines: newRoutines.list,
-                sessions: newSessions.list,
                 added: { sessions: newSessions.added, routines: newRoutines.added, activitySuggestions: newSuggestions },
                 updated: { sessions: newSessions.updated, routines: newRoutines.updated, activitySuggestions: [] }
             };
@@ -3276,7 +3305,8 @@
         }
 
         // Asks for confirmation, and then saves the lists from readBackup(). Saves either everything or nothing.
-        function importBackup(imported, fileName) {
+        async function importBackup(imported, fileName) {
+            await reloadSessions();
             const { added, updated } = planImport(imported);
             const addedText = describeImported(added);
             const updatedText = describeImported(updated);
@@ -3289,14 +3319,15 @@
                 return;
             }
 
-            const plan = planImport(imported); // again, as another browser tab may have saved something in the meantime
-            const oldTexts = [SESSIONS_KEY, ROUTINES_KEY, ACTIVITY_SUGGESTIONS_KEY].map(key => [key, localStorage.getItem(key)]);
+            await reloadSessions(); // again, as another browser tab may have saved something in the meantime
+            const plan = planImport(imported);
+            const oldTexts = [ROUTINES_KEY, ACTIVITY_SUGGESTIONS_KEY].map(key => [key, localStorage.getItem(key)]);
             const saveError = document.getElementById('saveError');
             const hasUnsavedChanges = !saveError.hidden; // the import would lose them
             const isSaved = !hasUnsavedChanges &&
-                saveList(SESSIONS_KEY, 'sessions', plan.sessions) &&
                 saveList(ROUTINES_KEY, 'routines', plan.routines) &&
-                saveList(ACTIVITY_SUGGESTIONS_KEY, 'activitySuggestions', plan.activitySuggestions);
+                saveList(ACTIVITY_SUGGESTIONS_KEY, 'activitySuggestions', plan.activitySuggestions) &&
+                await putSessions([...plan.added.sessions, ...plan.updated.sessions]); // last, as the others can be put back
             if (!isSaved) {
                 oldTexts.filter(([key, text]) => localStorage.getItem(key) !== text)
                     .forEach(([key, text]) => text === null ? localStorage.removeItem(key) : localStorage.setItem(key, text));
@@ -3304,7 +3335,7 @@
                 throw new ImportError('This browser\'s storage is full or blocked.');
             }
             // a routine or session that is being edited stays open, and so does the current session
-            ({ sessions, routines, activitySuggestions } = plan);
+            ({ routines, activitySuggestions } = plan);
             showActivityNames();
             showRoutines();
             showReview();

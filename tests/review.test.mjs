@@ -365,6 +365,18 @@ test('when the browser\'s storage is full', async t => {
     await page.checkEqual('the form stays open, with a message', [await isFormShown(page), await page.isShown('#saveError'), await getValues(page, inRow(1, '.activity-minutes'))], [true, true, ['20']]);
     await page.click('#cancelSessionBtn');
     await page.checkEqual('the list doesn\'t show the change', (await getList(page))[0], 'Wed, Mar 5 10 min');
+
+    await page.click('.logged-session');
+    await page.click('#deleteSessionBtn');
+    await page.checkEqual('a session that can\'t be deleted stays open too', [await isFormShown(page), await page.run(() => sessions.length)], [true, 1]);
+    await page.click('#cancelSessionBtn');
+    await page.run(() => {
+        routines = [{ id: 'a', name: 'Morning', activities: [{ name: 'Scales', minutes: 5 }] }];
+        return offerToRenameActivity('Scales', 'Major scales');
+    });
+    await page.checkEqual('an activity that can\'t be renamed in the sessions isn\'t renamed in the routines either',
+        await page.run(() => [sessions, routines].map(([{ activities }]) => activities[0].name)), ['Scales', 'Scales']);
+    await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
 test('the Review tab on a phone', async t => {

@@ -31,6 +31,7 @@ Loading:
 - All sessions are still loaded into the `sessions` list when the page opens. So the Review tab, the notes from last time and the exports don't change, and loading only a part of them isn't worth the extra code (see the times above).
 - IndexedDB can't be read right away, only with a short wait. The card below the tabs stays hidden until the sessions are loaded. Then nothing can be clicked too early, and the rest of the code doesn't need to handle sessions that aren't there yet.
 - If loading fails or takes more than 5 seconds, the page opens anyway, with a message that the sessions couldn't be loaded. The Review tab must not say "No sessions yet" then. A session can still be practiced, as the current one is in localStorage, but not finished until loading works again.
+- The database returns the sessions in the order of their ids, which are random. So sort them by their start after loading, which also makes a backup file easier to read.
 - Each session is checked with `isSession`, as now. One that isn't valid is left out, but stays in the database. That's better than now, where one bad session hides all of them.
 
 Saving:
@@ -71,7 +72,7 @@ The old sessions aren't moved:
 
 Each is reviewed before it's committed.
 
-1. [ ] Prepare: let all changes go through `putSessions` and `removeSession`, which already have to be waited for, but still use localStorage. Nothing changes for the user, and the existing tests check that.
+1. [x] Prepare: let all changes go through `putSessions` and `removeSession`, which already have to be waited for, but still use localStorage. Nothing changes for the user, and the existing tests check that.
 2. [ ] Switch those two and loading to IndexedDB, and tell other tabs.
 3. [ ] Alex saves a backup file on each device. Then it's pushed, and Alex imports the files again, also on a phone.
 4. [ ] Move the decisions to CLAUDE-DECISIONS.md, and correct what it says about localStorage and saving sessions.

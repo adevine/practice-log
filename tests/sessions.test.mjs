@@ -310,6 +310,19 @@ test('when the browser\'s storage is full', async t => {
     await page.checkEqual('it can be finished once there is room', [await page.isShown('#saveError'), await isInSession(page), (await getSavedList(page, 'sessions')).length], [false, false, 1]);
 });
 
+test('clicking Finish twice', async t => {
+    const page = await openBrowser(t);
+    await open(page);
+    await page.click(START_BUTTON);
+    await enterMinutes(page, '5');
+    await page.run(async () => {
+        await Promise.all([finishSession(), finishSession()]); // the second one before the first has saved it
+    });
+    await page.checkEqual('it is saved once', [(await getSavedList(page, 'sessions')).length, await isInSession(page)], [1, false]);
+    await page.checkEqual('the button can be used for the next session', await page.run(() => document.getElementById('finishSessionBtn').disabled), false);
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
 test('using two browser tabs', async t => {
     const page = await openBrowser(t);
     const session = createSession('1', new Date().toISOString(), [createActivity('Scales', 5, 5)]);
@@ -321,7 +334,7 @@ test('using two browser tabs', async t => {
         other: 5
     });
     await page.click('#finishSessionBtn');
-    await page.checkEqual('finishing it twice saves it once, and keeps the others', (await getSavedList(page, 'sessions')).map(({ id }) => id), ['0', '1']);
+    await page.checkEqual('finishing it twice saves it once, and keeps the others', (await getSavedList(page, 'sessions')).map(({ id }) => id).sort(), ['0', '1']);
     await page.checkEqual('with anything else saved next to them', (await getSaved(page, 'sessions')).other, 5);
 
     await page.click('#newRoutineBtn');
