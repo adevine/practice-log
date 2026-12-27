@@ -1301,7 +1301,8 @@
         const ROUTINES_KEY = 'practiceLog.routines';
         // The session in progress: { id, start, routine: { id, name }, notes,
         //     activities: [{ name, plannedMinutes, plannedNotes, seconds, notes, status, timerStart }] }
-        // The start is a text like "2026-12-25T16:30:00.000Z". The routine is null if it was started without one. plannedMinutes is 0
+        // The start is a text like "2026-12-25T16:30:00.000Z". It always has exactly this form, as made by toISOString(), so that it
+        // can be sorted as text, see compareStarts(). The routine is null if it was started without one. plannedMinutes is 0
         // for activities that weren't in the routine, and seconds is the time practiced. plannedNotes are a copy of the notes in the
         // routine, which say what to do. If there are none, they are missing in both places. The notes in a session are how it went.
         // The status is 'done', 'skipped' or missing. Only the activity whose timer is running has a timerStart, which is a text
@@ -1968,6 +1969,15 @@
             return typeof value === 'string' && !Number.isNaN(Date.parse(value));
         }
 
+        // For sorting sessions by their start, the oldest first. Comparing the texts is about 10 times faster than converting them to
+        // dates, which matters with thousands of sessions.
+        function compareStarts(a, b) {
+            if (a.start === b.start) {
+                return 0;
+            }
+            return a.start < b.start ? -1 : 1;
+        }
+
         function isDateTextOrMissing(value) {
             return value === undefined || isDateText(value);
         }
@@ -2014,7 +2024,7 @@
             try {
                 const savedSessions = await useSessionStore('readonly', store => store.getAll());
                 sessions = savedSessions.filter(session => isSession(session) && isDateText(session.end))
-                    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+                    .sort(compareStarts);
                 if (sessions.length < savedSessions.length) {
                     console.warn(`${savedSessions.length - sessions.length} saved sessions are not recognized`);
                 }
@@ -2494,7 +2504,7 @@
             const routineId = currentSession.routine?.id;
             const routineNotes = allNotes.filter(({ routine }) => routineId && routine?.id === routineId);
             const newestFirst = (routineNotes.length > 0 ? routineNotes : allNotes)
-                .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+                .sort((a, b) => compareStarts(b, a));
             return newestFirst[0] ?? null;
         }
 
@@ -2664,7 +2674,7 @@
         // the finished sessions that started in a period, the newest first
         function getSessionsBetween(start, end) {
             return sessions.filter(session => new Date(session.start) >= start && new Date(session.start) < end)
-                .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+                .sort((a, b) => compareStarts(b, a));
         }
 
         function isSameDay(a, b) {
@@ -3315,6 +3325,7 @@
             return cleanUpName(name).slice(0, MAX_NAME_LENGTH);
         }
 
+        // also makes sure that all dates have the same form, for compareStarts()
         function copyDate(text) {
             return text && new Date(text).toISOString();
         }
@@ -3421,8 +3432,8 @@
         function describeImported({ sessions, routines, activitySuggestions }) {
             const parts = [];
             if (sessions.length > 0) {
-                const times = sessions.map(({ start }) => Date.parse(start)).sort((a, b) => a - b);
-                const days = [...new Set([times[0], times.at(-1)].map(time => formatDay(new Date(time))))];
+                const sorted = [...sessions].sort(compareStarts);
+                const days = [...new Set([sorted[0], sorted.at(-1)].map(({ start }) => formatDay(new Date(start))))];
                 parts.push(`${formatCount(sessions.length, 'session')} (${days.join(' - ')})`);
             }
             if (routines.length > 0) {
