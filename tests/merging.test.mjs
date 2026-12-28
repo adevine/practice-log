@@ -26,7 +26,7 @@ async function open(page, savedLists = {}) {
 const getSaved = (page, listName) => page.run(listName => JSON.parse(localStorage.getItem('practiceLog.' + listName))?.[listName] ?? [], listName);
 
 // What is remembered as deleted, e.g. "routines a", with "now" if that was in the last minute, or else the time
-const getDeleted = async page => (await page.run(() => loadDeleted().map(item => ({ ...item, isNow: Math.abs(Date.now() - Date.parse(item.deletedAt)) < 60000 }))))
+const getDeleted = async page => (await page.run(() => loadDeletionsFromLocalStorage().map(item => ({ ...item, isNow: Math.abs(Date.now() - Date.parse(item.deletedAt)) < 60000 }))))
     .map(({ list, id, deletedAt, isNow }) => `${list} ${id} ${isNow ? 'now' : deletedAt}`);
 
 // Merges two versions as a sync will do it, and returns the names, or the notes of sessions, e.g. { routines: ['Morning'] }. The
@@ -40,7 +40,7 @@ async function merge(page, name, first, second, expected) {
             sessions: sessions.map(({ notes }) => notes).sort(),
             deleted: deleted.map(({ list, id, deletedAt }) => `${list} ${id} ${deletedAt}`).sort()
         });
-        return [summarize(mergeData(first, second)), summarize(mergeData(second, first))];
+        return [summarize(mergePracticeData(first, second)), summarize(mergePracticeData(second, first))];
     }, { ...empty, ...first }, { ...empty, ...second });
     const { deleted, ...lists } = result;
     await page.checkEqual(name, Object.fromEntries(Object.entries(lists).filter(([, list]) => list.length > 0)), expected);
@@ -61,7 +61,7 @@ test('remembering what was deleted', async t => {
     await page.click('#deleteRoutineBtn');
     await page.checkEqual('a routine', await getDeleted(page), ['routines a now']);
     await page.openTab('Review');
-    await page.run(() => openSessionForm(sessions[1]));
+    await page.run(() => openSessionForm(finishedSessions[1]));
     await page.click('#deleteSessionBtn');
     await page.checkEqual('a session', await getDeleted(page), ['routines a now', 'sessions 2 now']);
 
@@ -116,7 +116,7 @@ test('when another clock was ahead', async t => {
         await page.click('#deleteRoutineBtn');
     }
     await page.openTab('Review');
-    await page.run(() => openSessionForm(sessions[0]));
+    await page.run(() => openSessionForm(finishedSessions[0]));
     await page.click('#deleteSessionBtn');
     const deleted = await getSaved(page, 'deleted');
     await page.check('and so is deleting something', deleted[0].deletedAt > FUTURE && deleted[2].deletedAt > FUTURE, deleted);
@@ -157,7 +157,7 @@ test('merging two browsers', async t => {
         { deleted: [createDeleted('goals', 'x', time(4))] }, { deleted: [createDeleted('goals', '__proto__', time(4))] }, {});
 
     const result = await page.run((current, other) => {
-        const { added, updated, removed, deleted } = mergeData(current, other);
+        const { added, updated, removed, deleted } = mergePracticeData(current, other);
         const getIds = lists => lists.sessions.map(({ id }) => id).join();
         return { added: getIds(added), updated: getIds(updated), removed: getIds(removed), deleted: deleted.length };
     }, { activitySuggestions: [], routines: [], sessions: ['1', '2', '3'].map(id => createSession(id, '')), deleted: [] },
@@ -204,10 +204,10 @@ test('every combination of changes and deletions', async t => {
                     const lastDeletion = Math.max(a.deleted, b.deleted);
                     const isKept = lastChange >= 0 && (lastDeletion === 0 || lastChange > lastDeletion);
                     const expected = toText(create({ changed: isKept ? lastChange : null, deleted: lastDeletion }));
-                    const merged = mergeData(create(a), create(b));
+                    const merged = mergePracticeData(create(a), create(b));
                     check('the last one counts', toText(merged), expected, a, b);
-                    check('the other browser gets the same', toText(mergeData(create(b), create(a))), expected, a, b);
-                    check('merging again changes nothing', toText(mergeData(merged, create(b))), expected, a, b);
+                    check('the other browser gets the same', toText(mergePracticeData(create(b), create(a))), expected, a, b);
+                    check('merging again changes nothing', toText(mergePracticeData(merged, create(b))), expected, a, b);
 
                     // what is different from this browser, which decides what is saved
                     const before = a.changed;
@@ -217,7 +217,7 @@ test('every combination of changes and deletions', async t => {
 
                     for (const c of states) {
                         check('three browsers get the same in any order',
-                            toText(mergeData(mergeData(create(a), create(b)), create(c))), toText(mergeData(create(a), mergeData(create(c), create(b)))), a, b, c);
+                            toText(mergePracticeData(mergePracticeData(create(a), create(b)), create(c))), toText(mergePracticeData(create(a), mergePracticeData(create(c), create(b)))), a, b, c);
                     }
                 }
             }
@@ -255,7 +255,7 @@ test('merging what was renamed, and other special cases', async t => {
     const unknown = createDeleted('goals', 'x', time(4));
     await page.checkEqual('what a newer version of the page deleted is remembered too', await page.run(unknown => {
         const empty = { activitySuggestions: [], routines: [], sessions: [], deleted: [] };
-        return [mergeData(empty, { ...empty, deleted: [unknown] }).deleted, mergeData({ ...empty, deleted: [unknown] }, empty).deleted];
+        return [mergePracticeData(empty, { ...empty, deleted: [unknown] }).deleted, mergePracticeData({ ...empty, deleted: [unknown] }, empty).deleted];
     }, unknown), [[unknown], [unknown]]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
@@ -264,7 +264,7 @@ test('merging into a new browser', async t => {
     const page = await openBrowser(t);
     await open(page);
     const mergeNames = other => page.run(other => {
-        const merged = mergeData(loadAll(sessions), other);
+        const merged = mergePracticeData(getBrowserDataForMerging(finishedSessions), other);
         return [merged.routines.map(({ name }) => name).join(), merged.activitySuggestions.map(({ name }) => name).join()];
     }, { activitySuggestions: [], routines: [], sessions: [], deleted: [], ...other });
     const defaults = 'Warm-up,Scales,Etudes,New Songs,Review Songs,Ear Training,Sight Reading';
@@ -292,7 +292,7 @@ test('importing what was deleted', async t => {
     await page.importFile(createFile(lists));
     await page.checkEqual('it comes back', page.dialogs, ['Import "practice-log.json"?\n\nAdd: 1 session (Mar 4), 1 routine, 1 activity suggestion\n\nNothing will be deleted.']);
     const getRemaining = () => page.run(() => {
-        const merged = mergeData({ activitySuggestions, routines, sessions, deleted: loadDeleted() }, { activitySuggestions: [], routines: [], sessions: [], deleted: loadDeleted() });
+        const merged = mergePracticeData({ activitySuggestions, routines, sessions: finishedSessions, deleted: loadDeletionsFromLocalStorage() }, { activitySuggestions: [], routines: [], sessions: [], deleted: loadDeletionsFromLocalStorage() });
         return [merged.activitySuggestions.length, merged.routines.length, merged.sessions.length];
     });
     await page.checkEqual('and the next sync doesn\'t delete it again', await getRemaining(), [1, 1, 1]);
@@ -363,7 +363,7 @@ test('deleting and bringing back the same thing several times', async t => {
     const old = { activitySuggestions: [createSuggestion('Trills', time(1))], routines: [createRoutine('a', 'Morning', time(1))], sessions: [], deleted: [] };
     // what a device would have that still has the old version, after merging what is saved here now
     const getOnOtherDevice = () => page.run(old => {
-        const { routines: otherRoutines, activitySuggestions: otherSuggestions } = mergeData(old, { activitySuggestions, routines, sessions, deleted: loadDeleted() });
+        const { routines: otherRoutines, activitySuggestions: otherSuggestions } = mergePracticeData(old, { activitySuggestions, routines, sessions: finishedSessions, deleted: loadDeletionsFromLocalStorage() });
         return [otherRoutines.length, otherSuggestions.length];
     }, old);
     for (const round of [1, 2, 3]) {
@@ -389,7 +389,7 @@ test('deleting and bringing back the same thing several times', async t => {
         await page.pressEnter();
     }
     await page.checkEqual('a suggestion that got its old name back is kept', await page.run(() =>
-        mergeData({ activitySuggestions, routines, sessions, deleted: loadDeleted() }, { activitySuggestions: [], routines: [], sessions: [], deleted: [] })
+        mergePracticeData({ activitySuggestions, routines, sessions: finishedSessions, deleted: loadDeletionsFromLocalStorage() }, { activitySuggestions: [], routines: [], sessions: [], deleted: [] })
             .activitySuggestions.map(({ name }) => name)), ['Etude']);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
@@ -404,7 +404,7 @@ test('saving something that was deleted in another browser tab', async t => {
     await page.click('#saveRoutineBtn');
     await page.check('a routine counts as changed after that', (await getSaved(page, 'routines'))[0].changedAt > FUTURE);
     await page.openTab('Review');
-    await page.run(() => openSessionForm(sessions[0]));
+    await page.run(() => openSessionForm(finishedSessions[0]));
     await page.saveInOtherTab('sessions', { sessions: [] });
     await page.click('#saveSessionBtn');
     await page.check('and so does a session', (await page.getSavedSessions())[0].changedAt > FUTURE);
@@ -419,7 +419,7 @@ test('when something goes wrong', async t => {
         IDBObjectStore.prototype.delete = () => { throw new DOMException('Broken'); };
     });
     await page.openTab('Review');
-    await page.run(() => openSessionForm(sessions[0]));
+    await page.run(() => openSessionForm(finishedSessions[0]));
     await page.click('#deleteSessionBtn');
     await page.checkEqual('a session that couldn\'t be deleted isn\'t remembered as deleted', [await getDeleted(page), (await page.getSavedSessions()).length], [[], 1]);
 

@@ -84,7 +84,7 @@ test('when the database can\'t be used', async t => {
     await open(page);
     await page.run(() => IDBDatabase.prototype.transaction = () => { throw new DOMException('Gone', 'NotFoundError'); });
     const start = Date.now();
-    await page.checkEqual('a session isn\'t saved', await page.run(() => putSessions([{ id: '1' }])), false);
+    await page.checkEqual('a session isn\'t saved', await page.run(() => saveSessionsToIndexedDB([{ id: '1' }])), false);
     await page.check('and it says so right away', Date.now() - start < 2000, Date.now() - start);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
@@ -111,7 +111,7 @@ test('when the sessions can\'t be loaded', async t => {
     await page.run(() => IDBFactory.prototype.open = originalOpen);
     await page.openTab('Practice');
     await page.click('#finishSessionBtn');
-    await page.checkEqual('everything is back once it works again', [await page.isShown('#loadError'), await page.run(() => sessions.map(({ id }) => id).sort())], [false, ['1', '2']]);
+    await page.checkEqual('everything is back once it works again', [await page.isShown('#loadError'), await page.run(() => finishedSessions.map(({ id }) => id).sort())], [false, ['1', '2']]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 

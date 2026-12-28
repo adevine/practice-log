@@ -13,7 +13,7 @@ Users can connect their Google Drive, and then their practice history is the sam
 
 What is in Drive:
 
-- One file, `practice-log.json`, in the app's hidden folder. It's the same as a backup file, plus the list of what was deleted. So `readBackup` can check it, and there is only one format.
+- One file, `practice-log.json`, in the app's hidden folder. It's the same as a backup file, plus the list of what was deleted. So `parseBackupFile` can check it, and there is only one format.
 - On localhost it's called `test-practice-log.json` (`getDriveFileName` in `google-drive.js`), so that testing never changes the real data of the same Google account.
 - The whole file is saved each time. See below for how big it gets.
 - A file that isn't recognized is never overwritten. If it's from a newer version of the app, a message asks the user to reload the page.
@@ -25,7 +25,7 @@ If the file ever gets too big:
 - If we split it, sessions go in a file for the year they started in, e.g. `practice-log-2027.json`, and everything else stays in `practice-log.json`. Take the year from the text of the start, so that it's the same in every time zone. A file with recent years and an archive would also work, but then sessions have to be moved every January, maybe on two devices at once.
 - Old files would rarely be needed, as every browser has all sessions: only on a new device, or when an old session was changed.
 - Users shouldn't notice such a split, so the first version already needs these:
-    - The file in Drive has its own version number, separate from `BACKUP_VERSION`. A page that finds a newer one changes nothing, and asks the user to reload.
+    - The file in Drive has its own version number, separate from `BACKUP_FILE_VERSION`. A page that finds a newer one changes nothing, and asks the user to reload.
     - Sessions are always merged by id, so one that is in two files does no harm. The files for the years can then be written first, and the main file last. If that is interrupted, the next sync finishes it.
     - The code that reads and writes the file is separate from the merging.
 
@@ -36,15 +36,15 @@ How differences are resolved:
 - If two different versions have exactly the same time, the one in Drive wins, so that all devices end up with the same one. When importing, the one in the browser is kept.
 - To know that something was deleted, its id and the time are remembered in `practiceLog.deleted`, also if Drive isn't connected. Otherwise the next sync would bring it back. If it was deleted on one device and changed on another, the last one counts. The list only grows, by about 100 bytes for each deletion, which is fine.
 - Suggestions have no id, so their name is used, ignoring case. They get a `changedAt` when they are added or renamed, or one that was deleted could never be added again.
-- Importing a backup file brings back what was deleted since, as now. If this browser remembers it as deleted, it gets a new `changedAt`, or the next sync would delete it again. The same goes for saving something that was deleted in another browser tab while it was being edited (`undoDeletion`).
-- The clocks of two devices can differ a bit. So a change or deletion always gets a later time than the version it's based on (`getTimeAfter`).
+- Importing a backup file brings back what was deleted since, as now. If this browser remembers it as deleted, it gets a new `changedAt`, or the next sync would delete it again. The same goes for saving something that was deleted in another browser tab while it was being edited (`makeNewerThanDeletion`).
+- The clocks of two devices can differ a bit. So a change or deletion always gets a later time than the version it's based on (`getNowOrJustAfter`).
 - The sample routine and default suggestions are replaced if they were never saved in this browser, as with importing.
 
 How a sync works:
 
 1. Ask Drive for the file and its checksum. If that's the same as after the last sync, and nothing changed here, it's finished.
 2. Download the file, check it, and merge it with what is here at that moment.
-3. Save the result here, all or nothing, as with importing. If the user changed one of the sessions in the meantime, that version stays, and the next sync merges it (`saveMergedSessions`).
+3. Save the result here, all or nothing, as with importing. If the user changed one of the sessions in the meantime, that version stays, and the next sync merges it (`saveMergedSessionsToIndexedDB`).
 4. Upload it, if it's different from what was in Drive.
 
 If two devices sync at the same moment, one could overwrite what the other just saved. But that device still has it, and its next sync adds it again. That's why something that is missing in Drive never counts as deleted. The same goes for two browser tabs. They don't take turns with `navigator.locks`, as a phone may freeze a tab in the middle of a sync, and the other one would then wait forever.
@@ -93,8 +93,8 @@ The warning about sessions that aren't backed up:
 
 `index.html`:
 
-- `saveRoutines`, `saveActivitySuggestions` and `trySavingSessions` save what the user changes, so they start a sync with `syncAfterSaving`. A sync saves with `saveMerged` instead, so that it doesn't start another one. An import does too, and starts one afterwards.
-- `planImport` and the sync both use `mergeData`, which also handles deletions. For a sync, both sides have their `deleted` list. An import passes none, as it never deletes anything.
+- `saveRoutinesAndSync`, `saveSuggestionsAndSync` and `changeSessionsAndSync` save what the user changes, so they start a sync with `syncWithDriveAfterChange`. A sync saves with `saveMergedDataInBrowser` instead, so that it doesn't start another one. An import does too, and starts one afterwards.
+- `planImport` and the sync both use `mergePracticeData`, which also handles deletions. For a sync, both sides have their `deleted` list. An import passes none, as it never deletes anything.
 - After a merge, the lists can be in a different order on each device. Step 5 must ignore the order when it checks whether anything needs to be uploaded. Otherwise two devices would keep uploading their own order.
 - The settings may be open during a sync, and then their list has to be shown again.
 - `importBackup` and the sync share the part that saves everything or nothing.

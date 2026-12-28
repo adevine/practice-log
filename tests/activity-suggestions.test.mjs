@@ -63,7 +63,7 @@ test('adding suggestions', async t => {
     await page.checkEqual('Done closes the settings', await page.isShown('#settingsDialog'), false);
     await page.checkEqual('and adds what was typed', await getSaved(page), toSaved(['Scales', 'Shifting exercises', 'Vibrato', 'Bowing']));
 
-    await page.run(() => addActivitySuggestion('<img src=x onerror="window.isHacked = true">'));
+    await page.run(() => addSuggestionIfNew('<img src=x onerror="window.isHacked = true">'));
     await page.click('#settingsBtn');
     await page.checkEqual('HTML in a name is shown as text', await page.run(() =>
         [document.querySelectorAll('#settingsDialog img').length, window.isHacked ?? false]), [0, false]);

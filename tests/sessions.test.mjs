@@ -281,7 +281,7 @@ test('saved data', async t => {
         await open(page, { currentSession: unrecognized, sessions: [{ ...good, end: 5 }] });
         await page.checkEqual(`${JSON.stringify(unrecognized)} isn't used, but kept`, [await isInSession(page), await getSaved(page, 'currentSession.unrecognized')], [false, unrecognized]);
     }
-    await page.checkEqual('sessions without a good end aren\'t used either', [await page.run(() => sessions), await getSavedList(page, 'sessions')], [[], [{ ...good, end: 5 }]]);
+    await page.checkEqual('sessions without a good end aren\'t used either', [await page.run(() => finishedSessions), await getSavedList(page, 'sessions')], [[], [{ ...good, end: 5 }]]);
 
     const html = '<img src=x onerror="window.isHacked = true">';
     await open(page, {

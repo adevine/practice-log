@@ -162,7 +162,7 @@ test('a month', async t => {
     // the column of March 1, which is a Saturday
     const getColumn = language => page.run(language => {
         Object.defineProperty(navigator, 'language', { value: language, configurable: true });
-        showReview();
+        updateReviewTab();
         const items = [...document.querySelectorAll('.calendar > *')];
         return [items.slice(0, 7).map(({ textContent }) => textContent).join(''), items.findIndex(item => item.matches('.calendar-day')) % 7];
     }, language);
@@ -256,7 +256,7 @@ test('logging an earlier session', async t => {
     await open(page);
     await page.click('#logSessionBtn');
     await page.checkEqual('the form opens in the Review tab', [await isFormShown(page), await page.isShown('#reviewView'), await page.isShown('#practiceSection')], [true, false, false]);
-    const today = await page.run(() => getTimeValues(null).day);
+    const today = await page.run(() => getDateAndTimeInputValues(null).day);
     await page.checkEqual('for today, without a time', await getTimes(page), [today, '', '']);
     await page.checkEqual('the end isn\'t asked, and there is nothing to delete', [await page.isShown('#sessionEnd'), await page.isShown('#deleteSessionBtn')], [false, false]);
     await page.click('#cancelSessionBtn');
@@ -397,14 +397,14 @@ test('when sessions can\'t be saved', async t => {
 
     await page.click('.logged-session');
     await page.click('#deleteSessionBtn');
-    await page.checkEqual('a session that can\'t be deleted stays open too', [await isFormShown(page), await page.run(() => sessions.length)], [true, 1]);
+    await page.checkEqual('a session that can\'t be deleted stays open too', [await isFormShown(page), await page.run(() => finishedSessions.length)], [true, 1]);
     await page.click('#cancelSessionBtn');
     await page.run(() => {
         routines = [{ id: 'a', name: 'Morning', activities: [{ name: 'Scales', minutes: 5 }] }];
         return offerToRenameActivity('Scales', 'Major scales');
     });
     await page.checkEqual('an activity that can\'t be renamed in the sessions isn\'t renamed in the routines either',
-        await page.run(() => [sessions, routines].map(([{ activities }]) => activities[0].name)), ['Scales', 'Scales']);
+        await page.run(() => [finishedSessions, routines].map(([{ activities }]) => activities[0].name)), ['Scales', 'Scales']);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 

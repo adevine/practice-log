@@ -33,7 +33,7 @@ async function open(page, lists = {}, expiresIn = IN_AN_HOUR) {
     await waitForSync(page);
 }
 
-const waitForSync = page => page.waitFor(() => !isSyncing && drive.getState() !== 'connecting');
+const waitForSync = page => page.waitFor(() => !isSyncingWithDrive && googleDrive.getState() !== 'connecting');
 
 // Syncs as if the user came back to the page
 async function sync(page) {
@@ -43,9 +43,9 @@ async function sync(page) {
 
 // what is in a browser, e.g. { routines: ['Morning'], sessions: ['good'], activitySuggestions: ['Scales'] }, without the defaults
 const getLists = page => page.run(async () => ({
-    routines: loadRoutines().map(({ name }) => name).sort(),
+    routines: loadRoutinesFromLocalStorage().map(({ name }) => name).sort(),
     sessions: (await testDatabase.read()).map(({ notes }) => notes).sort(),
-    activitySuggestions: loadActivitySuggestions().map(({ name }) => name).sort()
+    activitySuggestions: loadSuggestionsFromLocalStorage().map(({ name }) => name).sort()
 }));
 const getInDrive = drive => drive.getContents(FILE_NAME).map(text => JSON.parse(text));
 const takeRequests = drive => drive.requests.splice(0).filter(action => action !== 'start upload');
@@ -79,7 +79,7 @@ test('connecting two devices', async t => {
     await open(laptop, lists, null);
     await laptop.checkEqual('nothing is sent before the user connects', drive.requests, []);
     await laptop.click('#backupBtn');
-    await laptop.waitFor(() => drive.getScriptState() === 'loaded');
+    await laptop.waitFor(() => googleDrive.getScriptState() === 'loaded');
     await laptop.click('#connectDriveBtn');
     await waitForSync(laptop);
     await laptop.checkEqual('connecting saves everything in one file', getInDrive(drive), [JSON.parse(createFile(lists))]);
@@ -88,13 +88,13 @@ test('connecting two devices', async t => {
 
     await open(phone, {}, null);
     await phone.click('#backupBtn');
-    await phone.waitFor(() => drive.getScriptState() === 'loaded');
+    await phone.waitFor(() => googleDrive.getScriptState() === 'loaded');
     takeRequests(drive);
     await phone.click('#connectDriveBtn');
     await waitForSync(phone);
     const expected = { routines: ['Morning'], sessions: ['one', 'two'], activitySuggestions: ['Scales'] };
     await phone.checkEqual('a new device gets everything, without the sample routine, and without any question', [await getLists(phone), phone.dialogs], [expected, []]);
-    await phone.checkEqual('it\'s on the page too', [await phone.text('#routineList .routine-name'), await phone.run(() => [routines.length, sessions.length, activitySuggestions.length])],
+    await phone.checkEqual('it\'s on the page too', [await phone.text('#routineList .routine-name'), await phone.run(() => [routines.length, finishedSessions.length, activitySuggestions.length])],
         ['Morning', [1, 2, 1]]);
     await phone.checkEqual('it saves nothing, as nothing is different', takeRequests(drive), ['list', `download ${FILE_NAME}`]);
     await sync(phone);
@@ -128,13 +128,13 @@ test('changes on two devices', async t => {
     await laptop.checkEqual('saving a routine syncs right away', takeRequests(drive), ['list', `download ${FILE_NAME}`, `update ${FILE_NAME}`]);
     await deleteRoutine(laptop, 1);
     await laptop.openTab('Review');
-    await laptop.run(() => openSessionForm(sessions[0]));
+    await laptop.run(() => openSessionForm(finishedSessions[0]));
     await laptop.click('#deleteSessionBtn');
     await waitForSync(laptop);
     await sync(phone);
     await phone.checkEqual('the other device gets the change, and what was deleted is gone', await getLists(phone),
         { routines: ['Quick'], sessions: ['two'], activitySuggestions: ['Etudes', 'Scales'] });
-    await phone.checkEqual('also on the page', await phone.run(() => [routines.map(({ name }) => name), sessions.length, document.querySelectorAll('#routineList > li').length]), [['Quick'], 1, 1]);
+    await phone.checkEqual('also on the page', await phone.run(() => [routines.map(({ name }) => name), finishedSessions.length, document.querySelectorAll('#routineList > li').length]), [['Quick'], 1, 1]);
 
     takeRequests(drive);
     await phone.click('#settingsBtn');
@@ -152,7 +152,7 @@ test('changes on two devices', async t => {
 
     // a session from start to finish
     await phone.click('#routineList .solid-btn');
-    await phone.run(() => { currentSession.activities[0].seconds = 600; currentSession.notes = 'from the phone'; saveCurrentSession(); });
+    await phone.run(() => { currentSession.activities[0].seconds = 600; currentSession.notes = 'from the phone'; saveCurrentSessionToLocalStorage(); });
     await phone.checkEqual('the session in progress isn\'t synced', takeRequests(drive), []);
     await phone.run(() => finishSession());
     await waitForSync(phone);
@@ -178,9 +178,9 @@ test('changes on two devices', async t => {
     await phone.checkEqual('something that was changed after it was deleted comes back', (await getLists(phone)).routines, ['Changed later']);
 
     // the same time, which only happens if someone changed a file
-    await phone.run(session => putSessions([session]), createSession('9', 'phone', EARLIER));
+    await phone.run(session => saveSessionsToIndexedDB([session]), createSession('9', 'phone', EARLIER));
     drive.files.values().next().value.contents = Buffer.from(createFile({ sessions: [createSession('9', 'drive', EARLIER)] }));
-    await phone.run(() => syncAfterSaving());
+    await phone.run(() => syncWithDriveAfterChange());
     await waitForSync(phone);
     await phone.check('of two versions with the same time, the one in Drive wins', (await getLists(phone)).sessions.includes('drive'), await getLists(phone));
     await laptop.checkEqual('there are no errors in the page', [...laptop.errors, ...phone.errors], []);
@@ -212,11 +212,11 @@ test('two devices that sync at the same moment', async t => {
     drive.onRequest = async action => {
         if (action.startsWith('update') && !hasInterrupted) {
             hasInterrupted = true;
-            await phone.run(session => trySavingSessions(() => putSessions([session])), createSession('4', 'phone 2'));
+            await phone.run(session => changeSessionsAndSync(() => saveSessionsToIndexedDB([session])), createSession('4', 'phone 2'));
             await waitForSync(phone);
         }
     };
-    await laptop.run(session => trySavingSessions(() => putSessions([session])), createSession('3', 'laptop 2'));
+    await laptop.run(session => changeSessionsAndSync(() => saveSessionsToIndexedDB([session])), createSession('3', 'laptop 2'));
     await waitForSync(laptop);
     await laptop.checkEqual('what the phone saved is overwritten', getInDrive(drive)[0].sessions.map(({ notes }) => notes), ['laptop', 'phone', 'laptop 2']);
     await sync(phone);
@@ -231,14 +231,14 @@ test('two devices that sync at the same moment', async t => {
         drive.onRequest = async action => {
             if (action.startsWith(moment) && !isDone) {
                 isDone = true;
-                await laptop.run(session => trySavingSessions(() => putSessions([{ ...session, changedAt: getTimeAfter() }])), createSession('5', `during ${moment}`));
+                await laptop.run(session => changeSessionsAndSync(() => saveSessionsToIndexedDB([{ ...session, changedAt: getNowOrJustAfter() }])), createSession('5', `during ${moment}`));
             }
         };
-        await laptop.run(moment => { activitySuggestions.push({ name: moment }); saveActivitySuggestions(); }, moment);
+        await laptop.run(moment => { activitySuggestions.push({ name: moment }); saveSuggestionsAndSync(); }, moment);
         await waitForSync(laptop);
         await laptop.check(`a session saved during a sync, before the ${moment}, is in Drive after that`,
             isDone && getInDrive(drive)[0].sessions.some(({ notes }) => notes === `during ${moment}`));
-        await laptop.checkEqual('and nothing is left to sync', await laptop.run(() => [hasUnsyncedChanges(), getNotBackedUp().length]), [false, 0]);
+        await laptop.checkEqual('and nothing is left to sync', await laptop.run(() => [hasUnsyncedChanges(), getSessionsNotBackedUp().length]), [false, 0]);
     }
     await laptop.checkEqual('there are no errors in the page', [...laptop.errors, ...phone.errors], []);
 });
@@ -266,27 +266,27 @@ test('many changes in a random order', async t => {
         }
         // changes it without syncing. The new version is saved like the page would do it.
         const isChanged = await page.run(async (list, id, version, isDeleting) => {
-            const items = { routines, sessions, activitySuggestions }[list];
+            const items = { routines, sessions: finishedSessions, activitySuggestions }[list];
             const before = items.find(item => getItemId(list, item) === id);
             if (isDeleting && !before) {
                 return false;
             }
             const start = new Date(1.7e12).toISOString();
-            const item = undoDeletion(list, { activitySuggestions: { name: id }, routines: { id, name: version, activities: [] },
+            const item = makeNewerThanDeletion(list, { activitySuggestions: { name: id }, routines: { id, name: version, activities: [] },
                 sessions: { id, start, end: start, routine: null, notes: version, activities: [] } }[list]);
-            item.changedAt = getTimeAfter(before?.changedAt ?? item.changedAt);
+            item.changedAt = getNowOrJustAfter(before?.changedAt ?? item.changedAt);
             const others = items.filter(other => other !== before);
             if (list === 'sessions') {
-                await (isDeleting ? removeSession(before) : putSessions([item]));
+                await (isDeleting ? deleteSessionFromIndexedDB(before) : saveSessionsToIndexedDB([item]));
             } else {
                 const changed = isDeleting ? others : [...others, item];
                 list === 'routines' ? routines = changed : activitySuggestions = changed;
-                saveList('practiceLog.' + list, list, changed);
+                saveListToLocalStorage('practiceLog.' + list, list, changed);
                 if (isDeleting) {
-                    rememberDeleted(list, before);
+                    rememberDeletion(list, before);
                 }
             }
-            saveQuietly(DRIVE_CHANGE_KEY, crypto.randomUUID());
+            saveToLocalStorageSilently(LATEST_CHANGE_ID_KEY, crypto.randomUUID());
             return true;
         }, list, id, `version ${i}`, action === 1);
         if (isChanged) {
@@ -314,7 +314,7 @@ test('when access to Google Drive has expired', async t => {
         await open(page, lists);
         await page.run(() => localStorage.setItem('practiceLog.driveTokenExpiresAt', '2025-01-01'));
         await page.reload();
-        await page.waitFor(() => drive.getScriptState() === 'loaded');
+        await page.waitFor(() => googleDrive.getScriptState() === 'loaded');
         takeRequests(drive);
     };
     await openExpired();
@@ -344,7 +344,7 @@ test('when access to Google Drive has expired', async t => {
     await page.checkEqual('after that, the popup opens by itself again', [await getPopups(), getInDrive(drive)[0].routines[0].name], [3, 'Fourth']);
 
     await openExpired();
-    await page.run(() => { routines[0].name = 'Not after a click'; saveRoutines(); });
+    await page.run(() => { routines[0].name = 'Not after a click'; saveRoutinesAndSync(); });
     await page.checkEqual('it isn\'t tried if there was no click', [await getPopups(), await hasDot(page)], [0, true]);
     await page.click('#settingsBtn');
     await page.type('#newSuggestion', 'Trills');
@@ -358,7 +358,7 @@ test('when access to Google Drive has expired', async t => {
     await open(page, lists);
     await page.run(() => localStorage.setItem('practiceLog.driveToken', 'removed'));
     await sync(page);
-    await page.checkEqual('a token that is refused counts as expired', [await page.run(() => drive.getState()), await hasDot(page)], ['expired', false]);
+    await page.checkEqual('a token that is refused counts as expired', [await page.run(() => googleDrive.getState()), await hasDot(page)], ['expired', false]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
@@ -406,7 +406,7 @@ test('problems while syncing', async t => {
         IDBObjectStore.prototype.put = () => { throw new DOMException('Full', 'QuotaExceededError'); };
     });
     await sync(page);
-    await page.checkEqual('if not everything fits in this browser, nothing changes', [await getLists(page), drive.getContents(FILE_NAME), await page.run(() => syncProblem), await page.isShown('#saveError')],
+    await page.checkEqual('if not everything fits in this browser, nothing changes', [await getLists(page), drive.getContents(FILE_NAME), await page.run(() => driveSyncProblem), await page.isShown('#saveError')],
         [before, inDrive, 'This browser\'s storage is full or blocked, so nothing was synced.', false]);
     await page.run(() => { IDBObjectStore.prototype.put = realPut; });
     await sync(page);
@@ -419,9 +419,9 @@ test('problems while syncing', async t => {
     await page.checkEqual('sessions that are gone without being deleted come back', [(await getLists(page)).sessions, getInDrive(drive)[0].sessions.length], [['new', 'one'], 2]);
     await page.run(() => { indexedDB.open = () => { throw new Error('blocked'); }; });
     const beforeBlocked = drive.getContents(FILE_NAME);
-    await page.run(() => { saveRoutines(); });
+    await page.run(() => { saveRoutinesAndSync(); });
     await waitForSync(page);
-    await page.checkEqual('nothing is saved in Drive if they can\'t be loaded', [drive.getContents(FILE_NAME), await page.run(() => syncProblem)], [beforeBlocked, again]);
+    await page.checkEqual('nothing is saved in Drive if they can\'t be loaded', [drive.getContents(FILE_NAME), await page.run(() => driveSyncProblem)], [beforeBlocked, again]);
 
     // the user deleted the app's data in the settings of Google Drive
     await open(page, lists);
@@ -453,9 +453,9 @@ test('files in Google Drive that aren\'t recognized', async t => {
         drive.files.clear();
         drive.addFile(FILE_NAME, contents);
         await open(page, lists);
-        await page.run(() => { saveRoutines(); });
+        await page.run(() => { saveRoutinesAndSync(); });
         await waitForSync(page);
-        await page.checkEqual(`${name}: nothing changes, neither here nor in Drive`, [drive.getContents(FILE_NAME), await getLists(page), await page.run(() => syncProblem), await hasDot(page)],
+        await page.checkEqual(`${name}: nothing changes, neither here nor in Drive`, [drive.getContents(FILE_NAME), await getLists(page), await page.run(() => driveSyncProblem), await hasDot(page)],
             [[contents], { routines: ['Morning'], sessions: ['one'], activitySuggestions: [] }, problem, true]);
     }
 
@@ -486,7 +486,7 @@ test('syncing while something is open', async t => {
     await sync(page);
     await page.checkEqual('the session in progress goes on', await page.run(() => [document.getElementById('sessionNotes').value, localStorage.getItem('practiceLog.currentSession'), routines[0].name]),
         ['Typing', current, 'From Drive']);
-    await page.run(() => { closeSession(); openRoutineEditor(routines[1]); });
+    await page.run(() => { clearCurrentSession(); openRoutineEditor(routines[1]); });
     await page.type('#routineName', 'Mine');
     setInDrive({ deleted: [{ list: 'routines', id: 'b', deletedAt: later }] });
     await sync(page);
@@ -513,10 +513,10 @@ test('changing a session just before a sync replaces it', async t => {
         await open(page, { routines: [], activitySuggestions: [], sessions: mine.map((notes, i) => createSession(String(i + 1), notes, before)) });
         drive.files.values().next().value.contents = Buffer.from(createFile(lists));
         await page.run(action => {
-            const realLoadSessions = loadSessions;
-            loadSessions = async () => {
+            const realLoadSessions = loadSessionsFromIndexedDB;
+            loadSessionsFromIndexedDB = async () => {
                 const result = await realLoadSessions();
-                loadSessions = realLoadSessions;
+                loadSessionsFromIndexedDB = realLoadSessions;
                 window.changes = eval(action)();
                 return result;
             };
@@ -529,14 +529,14 @@ test('changing a session just before a sync replaces it', async t => {
         sessions: [createSession('1', 'from Drive', later), createSession('2', 'from Drive', later), createSession('3', 'from Drive', later)],
         deleted: ['4', '5'].map(id => ({ list: 'sessions', id, deletedAt: later }))
     }, () => {
-        const find = id => sessions.find(session => session.id === id);
-        const edit = id => putSessions([addChangedTime({ ...find(id), notes: `my edit of ${id}` }, find(id))]);
-        return trySavingSessions(async () => (await Promise.all([edit('1'), edit('5'), removeSession(find('2'))])).every(Boolean));
+        const find = id => finishedSessions.find(session => session.id === id);
+        const edit = id => saveSessionsToIndexedDB([updateChangedAtIfDifferent({ ...find(id), notes: `my edit of ${id}` }, find(id))]);
+        return changeSessionsAndSync(async () => (await Promise.all([edit('1'), edit('5'), deleteSessionFromIndexedDB(find('2'))])).every(Boolean));
     });
     const expected = ['from Drive', 'my edit of 1', 'my edit of 5'];
     await page.checkEqual('what the user just did stays, and the rest comes from Drive', (await getLists(page)).sessions, expected);
     await page.checkEqual('and it\'s in Drive after that', getInDrive(drive)[0].sessions.map(({ notes }) => notes).sort(), expected);
-    await page.checkEqual('nothing is left to sync', await page.run(() => [hasUnsyncedChanges(), getNotBackedUp().length]), [false, 0]);
+    await page.checkEqual('nothing is left to sync', await page.run(() => [hasUnsyncedChanges(), getSessionsNotBackedUp().length]), [false, 0]);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
@@ -559,18 +559,18 @@ test('disconnecting', async t => {
     await open(page, { routines: [createRoutine('a', 'Morning')], sessions: [createSession('1', 'one')], activitySuggestions: [] });
     drive.onRequest = async action => {
         if (action === 'list') {
-            await page.run(() => { drive.disconnect(); });
+            await page.run(() => { googleDrive.disconnect(); });
         }
     };
     await sync(page);
-    await page.checkEqual('nor remembered or shown as a problem in the middle of a sync', await page.run(() => [localStorage.getItem('practiceLog.driveSync'), syncProblem]), [null, '']);
+    await page.checkEqual('nor remembered or shown as a problem in the middle of a sync', await page.run(() => [localStorage.getItem('practiceLog.driveSync'), driveSyncProblem]), [null, '']);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
 test('the warning about sessions that aren\'t backed up', async t => {
     const drive = await startDrive(t);
     const page = await openBrowser(t, { drive });
-    const addSessions = (...ids) => page.run(sessions => putSessions(sessions), ids.map(id => createSession(String(id), '')));
+    const addSessions = (...ids) => page.run(sessions => saveSessionsToIndexedDB(sessions), ids.map(id => createSession(String(id), '')));
     const getWarning = async () => [await page.run(() => document.getElementById('backupWarning').hidden ? '' : document.getElementById('backupWarning').textContent), await hasDot(page)];
     await open(page, {}, null);
     await page.checkEqual('not without sessions', await getWarning(), ['', false]);
@@ -589,9 +589,9 @@ test('the warning about sessions that aren\'t backed up', async t => {
     const { contents } = await page.waitForDownload();
     await page.checkEqual('saving a backup file is enough', await getWarning(), ['', false]);
     await addSessions(8);
-    await page.run(session => putSessions([session]), createSession('1', 'changed', EARLIER));
+    await page.run(session => saveSessionsToIndexedDB([session]), createSession('1', 'changed', EARLIER));
     await page.checkEqual('new and changed sessions count after that', await getWarning(), ['2 sessions aren\'t backed up yet.', false]);
-    await page.run(() => removeSession(sessions.find(({ id }) => id === '8')));
+    await page.run(() => deleteSessionFromIndexedDB(finishedSessions.find(({ id }) => id === '8')));
     await page.checkEqual('but not if they are deleted', await getWarning(), ['1 session isn\'t backed up yet.', false]);
 
     await open(page, { sessions: [createSession('20', 'own')] }, null);
@@ -602,7 +602,7 @@ test('the warning about sessions that aren\'t backed up', async t => {
     await addSessions(21, 22, 23, 24, 25, 26);
     await page.checkEqual('before connecting', await getWarning(), ['7 sessions aren\'t backed up yet.', true]);
     await page.click('#backupBtn');
-    await page.waitFor(() => drive.getScriptState() === 'loaded');
+    await page.waitFor(() => googleDrive.getScriptState() === 'loaded');
     await page.click('#connectDriveBtn');
     await waitForSync(page);
     await page.checkEqual('syncing with Google Drive is enough too', await getWarning(), ['', false]);

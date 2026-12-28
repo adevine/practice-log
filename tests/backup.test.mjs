@@ -144,10 +144,10 @@ test('saving when something was changed', async t => {
     await page.checkEqual('a routine that was edited was changed now', Object.values(await getChanged(page, 'routines')), [null, 0, null]);
 
     // a session
-    await page.run(() => openSessionForm(sessions[0]));
+    await page.run(() => openSessionForm(finishedSessions[0]));
     await page.click('#saveSessionBtn');
     await page.checkEqual('nor does saving a session without changes', await getChanged(page, 'sessions'), { 1: null, 2: null });
-    await page.run(() => openSessionForm(sessions[1]));
+    await page.run(() => openSessionForm(finishedSessions[1]));
     await page.type('#sessionFormNotes', 'Better');
     await page.click('#saveSessionBtn');
     await page.checkEqual('so was a session that was edited', await getChanged(page, 'sessions'), { 1: null, 2: 0 });
@@ -158,7 +158,7 @@ test('saving when something was changed', async t => {
     await page.click('#saveSessionBtn');
     await page.checkEqual('but not an earlier session that was logged', Object.values(await getChanged(page, 'sessions')), [null, 0, null]);
     await page.reload();
-    await page.checkEqual('they are recognized after reloading', await page.run(() => [routines.length, sessions.length]), [3, 3]);
+    await page.checkEqual('they are recognized after reloading', await page.run(() => [routines.length, finishedSessions.length]), [3, 3]);
 
     // renaming an activity
     await open(page, { activitySuggestions: { activitySuggestions: [{ name: 'Scales' }] } });
@@ -180,5 +180,5 @@ test('a changed time that isn\'t valid', async t => {
     const page = await openBrowser(t);
     const sessions = [createSession('1', 'Scales', { changedAt: 5 }), createSession('2', 'Etudes')];
     await open(page, { sessions: { sessions } });
-    await page.checkEqual('that session isn\'t used, but kept', [await page.run(() => sessions.map(({ id }) => id)), await page.getSavedSessions()], [['2'], sessions]);
+    await page.checkEqual('that session isn\'t used, but kept', [await page.run(() => finishedSessions.map(({ id }) => id)), await page.getSavedSessions()], [['2'], sessions]);
 });

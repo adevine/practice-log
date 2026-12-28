@@ -181,7 +181,7 @@ test('a file from someone else', async t => {
     await page.checkEqual('HTML is only shown as text', await page.run(() => [typeof isHacked, [...document.images].map(image => image.getAttribute('src'))]),
         ['undefined', ['images/google-drive.png']]); // the only image on the page itself
     await page.reload();
-    await page.checkEqual('it is recognized after reloading', await page.run(() => [routines[0].id, sessions[0].id]), ['__proto__', 'constructor']);
+    await page.checkEqual('it is recognized after reloading', await page.run(() => [routines[0].id, finishedSessions[0].id]), ['__proto__', 'constructor']);
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
@@ -202,7 +202,7 @@ test('when the storage is full, or another tab saves something', async t => {
         };
     });
     await page.importFile(file);
-    await page.checkEqual('nothing is imported if a part doesn\'t fit', [page.dialogs.at(-1), await getAllSaved(page) === before, await page.isShown('#saveError'), await page.run(() => [sessions.length, routines.length])],
+    await page.checkEqual('nothing is imported if a part doesn\'t fit', [page.dialogs.at(-1), await getAllSaved(page) === before, await page.isShown('#saveError'), await page.run(() => [finishedSessions.length, routines.length])],
         ['"practice-log.json" was not imported. This browser\'s storage is full or blocked.', true, false, [1, 1]]);
 
     // the sessions are saved last, so everything before that has to be put back
@@ -212,7 +212,7 @@ test('when the storage is full, or another tab saves something', async t => {
         IDBObjectStore.prototype.put = () => { throw new DOMException('Full', 'QuotaExceededError'); };
     });
     await page.importFile(file);
-    await page.checkEqual('nor if the sessions don\'t', [page.dialogs.at(-1), await getAllSaved(page) === before, await page.run(() => [sessions.length, routines.length, activitySuggestions.length])],
+    await page.checkEqual('nor if the sessions don\'t', [page.dialogs.at(-1), await getAllSaved(page) === before, await page.run(() => [finishedSessions.length, routines.length, activitySuggestions.length])],
         ['"practice-log.json" was not imported. This browser\'s storage is full or blocked.', true, [1, 1, 7]]);
 
     await page.run(() => {
@@ -221,7 +221,7 @@ test('when the storage is full, or another tab saves something', async t => {
         const realConfirm = window.confirm;
         window.confirm = () => {
             window.confirm = realConfirm;
-            testDatabase.replace([sessions[0], { ...sessions[0], id: '3' }]);
+            testDatabase.replace([finishedSessions[0], { ...finishedSessions[0], id: '3' }]);
             return true;
         };
     });

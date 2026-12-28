@@ -19,12 +19,12 @@ async function open(page, expiresIn = null) {
 // Opens the dialog, and waits until Google's script was loaded or that has failed
 async function openDialog(page) {
     await page.click('#backupBtn');
-    await page.waitFor(() => ['loaded', 'failed'].includes(drive.getScriptState()));
+    await page.waitFor(() => ['loaded', 'failed'].includes(googleDrive.getScriptState()));
 }
 
 // what the dialog shows about Google Drive: the state, and the buttons that can be clicked
 const getDialog = page => page.run(() => ({
-    state: drive.getState(),
+    state: googleDrive.getState(),
     buttons: ['connectDriveBtn', 'disconnectDriveBtn'].map(id => document.getElementById(id))
         .filter(button => button.checkVisibility() && !button.disabled).map(button => button.textContent.trim())
 }));
@@ -33,7 +33,7 @@ const getProblem = page => page.run(() => {
     return problem.checkVisibility() ? problem.textContent : '';
 });
 const getSavedToken = page => page.run(() => localStorage.getItem('practiceLog.driveToken'));
-const isScriptLoaded = page => page.run(() => drive.getScriptState() !== 'notLoaded');
+const isScriptLoaded = page => page.run(() => googleDrive.getScriptState() !== 'notLoaded');
 
 test('connecting and disconnecting Google Drive', async t => {
     const page = await openBrowser(t);
@@ -56,9 +56,9 @@ test('connecting and disconnecting Google Drive', async t => {
     await page.check('the token is saved with the time it expires', minutes > 59 && minutes < 60);
 
     await page.reload();
-    await page.waitFor(() => drive.getScriptState() === 'loaded');
+    await page.waitFor(() => googleDrive.getScriptState() === 'loaded');
     await page.checkEqual('it\'s still connected when the page opens again, without a popup',
-        await page.run(() => [drive.getState(), fakeGoogle.popups.length]), ['connected', 0]);
+        await page.run(() => [googleDrive.getState(), fakeGoogle.popups.length]), ['connected', 0]);
 
     await openDialog(page);
     page.acceptDialogs = false;
@@ -77,7 +77,7 @@ test('access to Google Drive that has expired', async t => {
     const page = await openBrowser(t);
     await page.setUpFakeGoogle();
     await open(page, -1000);
-    await page.waitFor(() => drive.getScriptState() === 'loaded');
+    await page.waitFor(() => googleDrive.getScriptState() === 'loaded');
     await page.checkEqual('no popup opens by itself', await page.run(() => fakeGoogle.popups.length), 0);
     await openDialog(page);
     await page.checkEqual('the user can reconnect or disconnect', await getDialog(page), { state: 'expired', buttons: ['Reconnect', 'Disconnect'] });
@@ -101,11 +101,11 @@ test('access to Google Drive that has expired', async t => {
         [{ state: 'disconnected', buttons: ['Connect Google Drive'] }, null]);
 
     await open(page, 30 * 1000);
-    await page.checkEqual('a token that is about to expire isn\'t used either', await page.run(() => drive.getState()), 'expired');
+    await page.checkEqual('a token that is about to expire isn\'t used either', await page.run(() => googleDrive.getState()), 'expired');
     await open(page, IN_AN_HOUR);
-    await page.checkEqual('one that works longer is', await page.run(() => drive.getState()), 'connected');
+    await page.checkEqual('one that works longer is', await page.run(() => googleDrive.getState()), 'connected');
     await page.run(() => localStorage.setItem('practiceLog.driveTokenExpiresAt', 'nonsense'));
-    await page.checkEqual('a time that isn\'t recognized counts as expired', await page.run(() => drive.getState()), 'expired');
+    await page.checkEqual('a time that isn\'t recognized counts as expired', await page.run(() => googleDrive.getState()), 'expired');
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
@@ -136,8 +136,8 @@ test('problems with connecting to Google Drive', async t => {
     }
 
     await page.reload();
-    await page.run(() => drive.loadScript());
-    await page.waitFor(() => drive.getScriptState() === 'loaded');
+    await page.run(() => googleDrive.loadScript());
+    await page.waitFor(() => googleDrive.getScriptState() === 'loaded');
     // there was no click since the page opened, so the popup is blocked
     await page.run(() => { document.getElementById('backupDialog').showModal(); return connectDrive(); });
     await page.checkEqual('a popup that is blocked', [await getDialog(page), await getProblem(page)],
@@ -163,7 +163,7 @@ test('connecting to Google Drive while offline', async t => {
         [{ state: 'disconnected', buttons: [] }, unreachable]);
     await page.setUpFakeGoogle();
     await page.run(() => { window.dispatchEvent(new Event('online')); });
-    await page.waitFor(() => drive.getScriptState() === 'loaded');
+    await page.waitFor(() => googleDrive.getScriptState() === 'loaded');
     await page.checkEqual('it can be connected once the device is online', [await getDialog(page), await getProblem(page)],
         [{ state: 'disconnected', buttons: ['Connect Google Drive'] }, '']);
 
@@ -173,7 +173,7 @@ test('connecting to Google Drive while offline', async t => {
     await page.click('#closeBackupBtn');
     await page.setUpFakeGoogle();
     await openDialog(page);
-    await page.waitFor(() => drive.getScriptState() === 'loaded');
+    await page.waitFor(() => googleDrive.getScriptState() === 'loaded');
     await page.checkEqual('or by opening the dialog again', await getDialog(page), { state: 'disconnected', buttons: ['Connect Google Drive'] });
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
