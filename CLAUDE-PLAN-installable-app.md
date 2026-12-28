@@ -21,7 +21,7 @@ Choices to review:
 
 1. **Messages that ask to reload the page.** There are three: when the sessions can't be loaded, and when a backup file or the file in Google Drive is from a newer version. An installed iPhone app has no reload button. In the installed app, they say "close this app and open it again" instead.
 2. **Asking the browser to keep the data** (`navigator.storage.persist()`). We left this out because Firefox shows a question about it. In an installed app, it can be done without surprising anyone: Safari and Chrome decide by themselves, and being installed counts in favor. So only do it there. If the browser says no, nothing changes.
-3. **Instructions.** One more bullet, in the style of practice-roulette's: "To install Practice Log as an app, use your browser's menu, or in Safari its Share button. On iPhones and iPads, and with Safari on a Mac, the app starts empty. To bring your practice log over, connect both to Google Drive, or save a backup file here and import it in the app."
+3. **Instructions.** One more bullet, in the style of practice-roulette's: "To install Practice Log as an app, use your browser's menu, or in Safari its Share button. On iPhones and iPads, and with Safari on a Mac, the app starts empty. To bring your practice log over, connect both to Google Drive, or save a backup file in the browser and import it in the app."
 
 On iPhones and iPads, and with "Add to Dock" on a Mac, the app has its own storage, separate from Safari:
 
