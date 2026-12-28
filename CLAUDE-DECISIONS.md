@@ -30,7 +30,7 @@ What is saved where:
 In localStorage:
 
 - Load everything with `loadSaved`, which checks it first, and save it with `save`, which shows a red bar if the storage is full.
-- For lists, use `loadList` and `saveList`. They are saved inside an object, e.g. `{ routines: [...] }`, so that something can be added next to them later. `saveList` keeps anything in that object that it doesn't know. For the same reason, the items of a list are objects too, even the activity suggestions, which only have a name.
+- For lists, use `loadList` and `saveList`. They are saved inside an object, e.g. `{ routines: [...] }`, so that something can be added next to them later. `saveList` keeps anything in that object that it doesn't know. For the same reason, the items of a list are objects too.
 - The page may be open in two browser tabs, and saving in one must not undo what was saved in the other. This is done with the `storage` event.
 
 The finished sessions in IndexedDB:

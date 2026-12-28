@@ -33,6 +33,7 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 - `database.test.mjs`: saving and loading the finished sessions when something goes wrong with the browser's database
 - `timers.test.mjs`: the timers in a session, the bell, and keeping the screen on
 - `import.test.mjs`: importing a backup file, what is kept if something was changed, and files that aren't valid
+- `merging.test.mjs`: remembering what was deleted, and merging what is in two browsers
 - `drive.test.mjs`: connecting to Google Drive and disconnecting it, with a fake Google
 - `backup.test.mjs`: the Backup dialog with backup files and the export for a spreadsheet, and saving when a routine or session was last changed
 - `review.test.mjs`: the Review tab with a week, month or year of practice, and logging, changing and deleting a session there

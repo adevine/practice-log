@@ -149,7 +149,7 @@ test('adding and removing activities', async t => {
     await page.pressEnter();
     await page.checkEqual('activities can be added, and the first one stays open', await getRows(page), ['[Vibrato]', 'Etudes']);
     await page.checkEqual('they have no planned time', [await page.text('.step-planned'), await page.isShown('.step-progress'), await getButtons(page)], ['', false, ['Start timer*', 'Remove']]);
-    await page.checkEqual('new names are suggested from now on', (await getSavedList(page, 'activitySuggestions')).at(-1), { name: 'Vibrato' });
+    await page.checkEqual('new names are suggested from now on', (await getSavedList(page, 'activitySuggestions')).at(-1).name, 'Vibrato');
 
     await page.click('.remove-btn');
     await page.checkEqual('an empty one is removed without a question', [await getRows(page), page.dialogs], [['[Etudes]'], []]);

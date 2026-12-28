@@ -33,9 +33,11 @@ How differences are resolved:
 
 - Each session, routine and suggestion is compared on its own, and the version that was changed last is kept. There is never a question about which device to use, unlike in practice-roulette.
 - This is what importing already does, so both use the same code.
-- To know that something was deleted, its id and the time are remembered in `practiceLog.deleted`, also if Drive isn't connected. Otherwise the next sync would bring it back. If it was deleted on one device and changed on another, the last one counts.
+- If two different versions have exactly the same time, the one in Drive wins, so that all devices end up with the same one. When importing, the one in the browser is kept.
+- To know that something was deleted, its id and the time are remembered in `practiceLog.deleted`, also if Drive isn't connected. Otherwise the next sync would bring it back. If it was deleted on one device and changed on another, the last one counts. The list only grows, by about 100 bytes for each deletion, which is fine.
 - Suggestions have no id, so their name is used, ignoring case. They get a `changedAt` when they are added or renamed, or one that was deleted could never be added again.
-- Importing a backup file brings back what was deleted since, as now. If this browser remembers it as deleted, it gets a new `changedAt`, or the next sync would delete it again.
+- Importing a backup file brings back what was deleted since, as now. If this browser remembers it as deleted, it gets a new `changedAt`, or the next sync would delete it again. The same goes for saving something that was deleted in another browser tab while it was being edited (`undoDeletion`).
+- The clocks of two devices can differ a bit. So a change or deletion always gets a later time than the version it's based on (`getTimeAfter`).
 - The sample routine and default suggestions are replaced if they were never saved in this browser, as with importing.
 
 How a sync works:
@@ -84,7 +86,9 @@ The warning about sessions that aren't backed up:
 `index.html`:
 
 - `saveRoutines`, `saveActivitySuggestions` and `changeSessions` are the only places that save what is synced, so they start a sync. Importing and syncing save through them too, and a sync must not start another one because of its own changes.
-- `planImport` and `planListImport` become a merge that also handles deletions.
+- `planImport` and the sync both use `mergeData`, which also handles deletions. For a sync, both sides have their `deleted` list. An import passes none, as it never deletes anything.
+- After a merge, the lists can be in a different order on each device. Step 5 must ignore the order when it checks whether anything needs to be uploaded. Otherwise two devices would keep uploading their own order.
+- The settings may be open during a sync, and then their list has to be shown again.
 - `importBackup` and the sync share the part that saves everything or nothing.
 
 ## Tests
@@ -114,7 +118,7 @@ Each is reviewed before it's committed. Nothing is pushed before step 6, except 
 1. [x] An icon for the app, which Google shows when users connect. It's made in the sizes that the installable app needs later too.
 2. [x] The privacy policy and terms of service in adevine.github.io, and the footer here.
 3. [x] `google-drive.js`, and connecting and disconnecting in the dialog. Alex tries the popup with the real Google. The functions for finding, reading and writing the file come with the sync in step 5.
-4. [ ] Remember what was deleted and when suggestions changed, and merge with that. Only importing uses it so far.
+4. [x] Remember what was deleted and when suggestions changed, and merge with that. Only importing uses it so far.
 5. [ ] The sync itself, and after that the warning with the orange dot.
 6. [ ] Update the instructions and the texts in the dialog. Alex saves a backup file on each device, then it's pushed and tested with two devices, one of them a phone. Check above all that the popup opens after Finish, as browsers only allow it shortly after a click.
 7. [ ] Move the decisions to CLAUDE-DECISIONS.md.

@@ -18,7 +18,11 @@ async function openSettingsWith(page, suggestions) {
 }
 
 const getShown = page => page.run(() => [...document.querySelectorAll('#suggestionList input')].map(({ value }) => value));
-const getSaved = page => page.run(() => JSON.parse(localStorage.getItem('practiceLog.activitySuggestions')));
+// What is saved, without when the suggestions were added or renamed, as that has its own test
+const getSaved = page => page.run(() => {
+    const saved = JSON.parse(localStorage.getItem('practiceLog.activitySuggestions'));
+    return { ...saved, activitySuggestions: saved.activitySuggestions.map(({ changedAt, ...suggestion }) => suggestion) };
+});
 
 // Checks both what is shown and what is saved
 async function checkSuggestions(page, name, expected) {
@@ -103,7 +107,8 @@ test('deleting suggestions', async t => {
 test('saved data', async t => {
     const page = await openBrowser(t);
     for (const unrecognized of ['not JSON', 'null', '{"some":"thing"}', '[{"name":"Scales"}]', '{"activitySuggestions":["Scales"]}',
-        '{"activitySuggestions":[{"name":"Scales"},null]}', '{"activitySuggestions":[{"name":"  "}]}']) {
+        '{"activitySuggestions":[{"name":"Scales"},null]}', '{"activitySuggestions":[{"name":"  "}]}',
+        '{"activitySuggestions":[{"name":"Scales","changedAt":"now"}]}']) {
         await page.openWith({ activitySuggestions: unrecognized });
         await page.click('#settingsBtn');
         await page.checkEqual(`the defaults are used instead of ${unrecognized}`, await getShown(page), DEFAULTS);
@@ -120,7 +125,7 @@ test('saved data', async t => {
     await page.reload();
     await page.click('#settingsBtn');
     await page.click(deleteButton(1));
-    const { 'practiceLog.activitySuggestions': ours, ...others } = await page.run(() => ({ ...localStorage }));
+    const { 'practiceLog.activitySuggestions': ours, 'practiceLog.deleted': deleted, ...others } = await page.run(() => ({ ...localStorage }));
     await page.checkEqual('ours is saved', JSON.parse(ours), toSaved(DEFAULTS.slice(1)));
     await page.checkEqual('the data of the other apps isn\'t changed', others, otherApps);
 });
