@@ -34,8 +34,6 @@ const getDeleted = async page => (await page.run(() => loadDeleted().map(item =>
 async function merge(page, name, first, second, expected) {
     const empty = { activitySuggestions: [], routines: [], sessions: [], deleted: [] };
     const [result, reverse] = await page.run((first, second) => {
-        localStorage.setItem('practiceLog.activitySuggestions', '{"activitySuggestions":[]}'); // the defaults have their own test
-        localStorage.setItem('practiceLog.routines', '{"routines":[]}');
         const summarize = ({ activitySuggestions, routines, sessions, deleted }) => ({
             activitySuggestions: activitySuggestions.map(({ name }) => name).sort(),
             routines: routines.map(({ name }) => name).sort(),
@@ -266,7 +264,7 @@ test('merging into a new browser', async t => {
     const page = await openBrowser(t);
     await open(page);
     const mergeNames = other => page.run(other => {
-        const merged = mergeData({ activitySuggestions, routines, sessions, deleted: loadDeleted() }, other);
+        const merged = mergeData(loadAll(sessions), other);
         return [merged.routines.map(({ name }) => name).join(), merged.activitySuggestions.map(({ name }) => name).join()];
     }, { activitySuggestions: [], routines: [], sessions: [], deleted: [], ...other });
     const defaults = 'Warm-up,Scales,Etudes,New Songs,Review Songs,Ear Training,Sight Reading';

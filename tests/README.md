@@ -35,12 +35,13 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 - `import.test.mjs`: importing a backup file, what is kept if something was changed, and files that aren't valid
 - `merging.test.mjs`: remembering what was deleted, and merging what is in two browsers
 - `drive.test.mjs`: connecting to Google Drive and disconnecting it, with a fake Google
+- `drive-sync.test.mjs`: syncing with Google Drive, with two browsers and a fake Drive, and the warning about sessions that aren't backed up
 - `backup.test.mjs`: the Backup dialog with backup files and the export for a spreadsheet, and saving when a routine or session was last changed
 - `review.test.mjs`: the Review tab with a week, month or year of practice, and logging, changing and deleting a session there
 
 ## Good to know
 
 - `helpers.mjs` has the code for controlling Chrome. It started as a copy of the one in violin-tuner, without the sound parts.
-- No test uses the real Google. `fake-google.js` is loaded instead of its script, see `setUpFakeGoogle`.
+- No test uses the real Google. `fake-google.js` is loaded instead of its script, see `setUpFakeGoogle`, and `fake-drive.mjs` takes the place of Google Drive. Give the same one to `openBrowser` twice to test two devices.
 - Every test starts Chrome with a new, empty profile, so your own Chrome and its data aren't affected.
 - To see what a test sees, add `await page.saveScreenshot('scratch/page.png');` to it.

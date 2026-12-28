@@ -44,10 +44,17 @@ How a sync works:
 
 1. Ask Drive for the file and its checksum. If that's the same as after the last sync, and nothing changed here, it's finished.
 2. Download the file, check it, and merge it with what is here at that moment.
-3. Save the result here, all or nothing, as with importing.
+3. Save the result here, all or nothing, as with importing. If the user changed one of the sessions in the meantime, that version stays, and the next sync merges it (`saveMergedSessions`).
 4. Upload it, if it's different from what was in Drive.
 
-If two devices sync at the same moment, one could overwrite what the other just saved. But that device still has it, and its next sync adds it again. That's why something that is missing in Drive never counts as deleted. Browser tabs take turns, with `navigator.locks`.
+If two devices sync at the same moment, one could overwrite what the other just saved. But that device still has it, and its next sync adds it again. That's why something that is missing in Drive never counts as deleted. The same goes for two browser tabs. They don't take turns with `navigator.locks`, as a phone may freeze a tab in the middle of a sync, and the other one would then wait forever.
+
+If two devices connect at the same moment the first time, there can be two files with the same name. The next sync merges them into the oldest one, and deletes the other.
+
+How it knows whether something is new:
+
+- `practiceLog.driveSync` has the checksum of the file after the last sync. `practiceLog.driveChangeId` gets a new random value with every change here, so a change during a sync isn't missed.
+- Before uploading, it always downloads and merges the file, even if only something here has changed. Otherwise a browser that lost its database would delete all sessions from Drive. For the same reason, it also compares the number of sessions.
 
 When it syncs:
 
@@ -55,6 +62,7 @@ When it syncs:
 - Only one sync runs at a time. If something changes meanwhile, one more follows.
 - The popup only ever opens after a click that saves something, never when the page opens. If the user closes it or the browser blocks it, it doesn't open by itself again until they click Reconnect or reload the page.
 - What the user is editing stays open, and so does the session in progress.
+- Changes in the settings are synced when they are closed. Otherwise the popup could open while the user is still typing there.
 
 In the "Backup and reports" dialog:
 
@@ -69,7 +77,7 @@ In the "Backup and reports" dialog:
 
 The warning about sessions that aren't backed up:
 
-- The dialog says e.g. "3 sessions aren't backed up yet". That means they were added or changed since they were last synced or saved in a backup file. Their ids are kept in `practiceLog.notBackedUp`. If that is missing, no session has been backed up yet.
+- The dialog says e.g. "3 sessions aren't backed up yet". That means they were added or changed since they were last synced or saved in a backup file. Their ids are kept in `practiceLog.notBackedUp`. If that is missing, no session has been backed up yet. Sessions that were imported are in a file, so they don't count. This line isn't there while Google Drive is connected, as the part about Drive says whether everything is synced.
 - The button that opens the dialog gets an orange dot, as in `scratch/backup-icons-mockup.html` (only on Alex's computer).
 - With Drive, the dot appears if a sync failed or the user has to reconnect while something isn't synced.
 - Without Drive, the dot appears from 7 sessions on. With fewer, it would be there after every single session, and users would learn to ignore it.
@@ -85,7 +93,7 @@ The warning about sessions that aren't backed up:
 
 `index.html`:
 
-- `saveRoutines`, `saveActivitySuggestions` and `changeSessions` are the only places that save what is synced, so they start a sync. Importing and syncing save through them too, and a sync must not start another one because of its own changes.
+- `saveRoutines`, `saveActivitySuggestions` and `trySavingSessions` save what the user changes, so they start a sync with `syncAfterSaving`. A sync saves with `saveMerged` instead, so that it doesn't start another one. An import does too, and starts one afterwards.
 - `planImport` and the sync both use `mergeData`, which also handles deletions. For a sync, both sides have their `deleted` list. An import passes none, as it never deletes anything.
 - After a merge, the lists can be in a different order on each device. Step 5 must ignore the order when it checks whether anything needs to be uploaded. Otherwise two devices would keep uploading their own order.
 - The settings may be open during a sync, and then their list has to be shown again.
@@ -119,7 +127,7 @@ Each is reviewed before it's committed. Nothing is pushed before step 6, except 
 2. [x] The privacy policy and terms of service in adevine.github.io, and the footer here.
 3. [x] `google-drive.js`, and connecting and disconnecting in the dialog. Alex tries the popup with the real Google. The functions for finding, reading and writing the file come with the sync in step 5.
 4. [x] Remember what was deleted and when suggestions changed, and merge with that. Only importing uses it so far.
-5. [ ] The sync itself, and after that the warning with the orange dot.
+5. [x] The sync itself, and after that the warning with the orange dot.
 6. [ ] Update the instructions and the texts in the dialog. Alex saves a backup file on each device, then it's pushed and tested with two devices, one of them a phone. Check above all that the popup opens after Finish, as browsers only allow it shortly after a click.
 7. [ ] Move the decisions to CLAUDE-DECISIONS.md.
 

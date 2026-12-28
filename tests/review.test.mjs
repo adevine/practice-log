@@ -120,6 +120,34 @@ test('a week', async t => {
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
+test('a new week, month or year without practice yet', async t => {
+    const page = await openBrowser(t);
+    const getHint = async () => [await getHeading(page), await page.text('.review-hint'), await getTexts(page, '#reviewDetails .filter-btn')];
+    await page.setNow('2025-03-10T09:00'); // a Monday
+    await page.openWith({ sessions: JSON.stringify({ sessions: HISTORY }) });
+    await page.openTab('Review');
+    await page.checkEqual('it says when the last session was, so that nobody thinks they are gone', await getHint(),
+        ['This week', 'No practice in this week yet. Your last session was on Friday, Mar 7.', ['‹ Show that week']]);
+    await page.click('#reviewDetails .filter-btn');
+    await page.checkEqual('the button shows its week', [await getHeading(page), (await getList(page)).length], ['Mar 3 - 9', 5]);
+    await page.checkEqual('the heading has the focus', await page.run(() => document.activeElement.id), 'reviewHeading');
+
+    await page.setNow('2026-01-01T09:00');
+    await page.openWith({ sessions: JSON.stringify({ sessions: HISTORY }) });
+    await page.openTab('Review');
+    await setPeriod(page, 'month');
+    await page.checkEqual('a new month, with the year of the last session', await getHint(),
+        ['January 2026', 'No practice in this month yet. Your last session was on Friday, Mar 7, 2025.', ['‹ Show that month']]);
+    await setPeriod(page, 'year');
+    await page.click('#reviewDetails .filter-btn');
+    await page.checkEqual('the button in a new year', await getHeading(page), '2025');
+
+    await page.openWith({ sessions: JSON.stringify({ sessions: [createSession('1', '2026-02-10T10:00', '2026-02-10T11:00', [createActivity('Etudes', 10, 60)])] }) });
+    await page.openTab('Review');
+    await page.checkEqual('without an earlier session', await getHint(), ['This week', 'No practice in this week.', []]);
+    await page.checkEqual('there are no errors in the page', page.errors, []);
+});
+
 test('a month', async t => {
     const page = await openBrowser(t);
     await open(page, { sessions: HISTORY });

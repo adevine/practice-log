@@ -94,7 +94,7 @@ Notes from last time:
 
 ## Review tab
 
-- It always opens with this week, as that answers "how is it going?" and shows the latest sessions.
+- It always opens with this week, as that answers "how is it going?" and shows the latest sessions. If there is no practice in it yet, it says when the last session was, with a button to go there. Otherwise it looks like the sessions are gone, e.g. every Monday.
 - A month or year doesn't list its sessions, as there would be too many. Clicking a day shows them, and clicking a month opens it.
 - Clicking an activity shows everything only for that one: the numbers, the chart and its notes. The chart then also shows when it was last practiced, which is a first step towards practice strategies such as spacing.
 - A session belongs to the day it started, also when it goes past midnight.
@@ -125,7 +125,7 @@ Importing only adds and updates, and never deletes anything:
 
 What makes importing safe:
 
-- It's all or nothing. `readBackup` checks everything first, and copies only the fields we know. If you add a field to a routine or session, also add it to `copyRoutine` or `copySession`, or it gets lost.
+- It's all or nothing. `readBackup` checks everything first, and copies only the fields we know. If you add a field to a routine or session, also add it to `copyRoutine` or `copySession`, or it gets lost. Also increase `DRIVE_VERSION`, as a page that is still open on another device with the older version would otherwise remove the new field from the file in Google Drive.
 - Never refuse something that our own page may have saved, as one odd session would make the whole backup useless. That's why an end before the start is accepted, which happens if the computer's clock was changed during a session.
 - The routines and suggestions are saved first, and the sessions last. If anything fails, the old routines and suggestions are put back, and the database makes sure that either all sessions are saved or none.
 - It stops if earlier changes couldn't be saved (`saveError` is shown), as it would lose them.

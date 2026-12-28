@@ -75,6 +75,21 @@
         #settingsBtn {
             right: 15px;
         }
+        /* an orange dot, when something isn't backed up */
+        #backupBtn.has-warning::after,
+        #backupWarning::before {
+            content: "";
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background-color: #ff9800;
+        }
+        #backupBtn.has-warning::after {
+            position: absolute;
+            top: -2px;
+            right: -2px;
+            border: 2px solid white;
+        }
 
         /* ── Tabs: Practice and Review ───────────────────────────────────── */
         .tabs {
@@ -736,6 +751,9 @@
             border-radius: 0 4px 4px 0;
             background-color: var(--green);
         }
+        .empty-period {
+            text-align: center;
+        }
         .review-hint {
             margin: 24px 0 6px;
             color: #666;
@@ -943,6 +961,14 @@
             font-size: 1em;
         }
 
+        #backupWarning {
+            margin: 10px 0 0;
+            font-weight: bold;
+        }
+        #backupWarning::before {
+            display: inline-block;
+            margin-right: 8px;
+        }
         .backup-buttons {
             display: flex;
             flex-wrap: wrap;
@@ -1264,7 +1290,7 @@
     </footer>
 
     <!-- the settings, opened by the gear button. Clicking outside the dialog closes it too. -->
-    <dialog id="settingsDialog" aria-labelledby="settingsHeading" onclick="if (event.target === this) this.close()">
+    <dialog id="settingsDialog" onclose="syncAfterSettings()" aria-labelledby="settingsHeading" onclick="if (event.target === this) this.close()">
         <div class="dialog-content">
             <!-- the heading gets the focus when the dialog opens. Otherwise the first text box would, which opens the
                  keyboard on phones. -->
@@ -1289,6 +1315,8 @@
     <dialog id="backupDialog" aria-labelledby="backupHeading" onclick="if (event.target === this) this.close()">
         <div class="dialog-content">
             <h2 id="backupHeading" tabindex="-1" autofocus>Backup and reports</h2>
+            <!-- e.g. "3 sessions aren't backed up yet.", see showBackupWarning() -->
+            <p id="backupWarning" hidden></p>
 
             <h3>Google Drive</h3>
             <!-- the text and the buttons depend on whether it's connected, see showDrive() -->
@@ -1345,6 +1373,15 @@
         // Without this, syncing would bring it back from another device. The list is 'activitySuggestions', 'routines' or
         // 'sessions', see getItemId() for the id, and deletedAt is a text like changedAt.
         const DELETED_KEY = 'practiceLog.deleted';
+        // The sessions that were added or changed since they were last saved in a backup file or Google Drive:
+        // { notBackedUp: [{ id }] }. If this is missing, none of them were.
+        const NOT_BACKED_UP_KEY = 'practiceLog.notBackedUp';
+        // The last sync with Google Drive: { checksum, changeId, sessionCount, syncedAt }. The checksum is that of the file in Drive.
+        // Missing if it was never synced, or was disconnected since.
+        const DRIVE_SYNC_KEY = 'practiceLog.driveSync';
+        // A random text, which is different after every change that needs to be synced. If it's the same as the changeId of the last
+        // sync, there is nothing new here.
+        const DRIVE_CHANGE_KEY = 'practiceLog.driveChangeId';
         // The session in progress: { id, start, routine: { id, name }, notes,
         //     activities: [{ name, plannedMinutes, plannedNotes, seconds, notes, status, timerStart }] }
         // The start is a text like "2026-12-25T16:30:00.000Z". It always has exactly this form, as made by toISOString(), so that it
@@ -1392,6 +1429,18 @@
             return isSaved;
         }
 
+        // Like save(), but only for remembering what is backed up. If it fails, the user doesn't need to know. What was saved is then
+        // removed, which counts as not backed up.
+        function saveQuietly(key, value) {
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+                return true;
+            } catch {
+                localStorage.removeItem(key);
+                return false;
+            }
+        }
+
         // Returns the list with the given name from the object saved under a key, or the default list, see loadSaved()
         function loadList(key, listName, isValidItem, defaultList) {
             const isValid = value => Array.isArray(value?.[listName]) && value[listName].every(isValidItem);
@@ -1434,7 +1483,11 @@
         }
 
         function loadDeleted() {
-            return loadList(DELETED_KEY, 'deleted', value => isName(value?.list) && isName(value.id) && isDateText(value.deletedAt), []);
+            return loadList(DELETED_KEY, 'deleted', isDeletion, []);
+        }
+
+        function isDeletion(value) {
+            return isName(value?.list) && isName(value.id) && isDateText(value.deletedAt);
         }
 
         // Remembers that something was deleted from the list with the given name. Call this after saving the list, as that makes
@@ -1483,6 +1536,8 @@
                 } else if (currentSession) {
                     showSession(); // not visible yet
                 }
+            } else if ([NOT_BACKED_UP_KEY, DRIVE_SYNC_KEY, DRIVE_CHANGE_KEY].includes(event.key)) {
+                showDrive();
             }
         });
 
@@ -1617,6 +1672,7 @@
         function saveActivitySuggestions() {
             saveList(ACTIVITY_SUGGESTIONS_KEY, 'activitySuggestions', activitySuggestions);
             showActivityNames();
+            syncAfterSaving();
         }
 
         // updates the names that the browser suggests while typing the name of an activity
@@ -1799,6 +1855,7 @@
         function saveRoutines() {
             saveList(ROUTINES_KEY, 'routines', routines);
             showRoutines();
+            syncAfterSaving();
         }
 
         // a number of minutes as text, e.g. "45 min", "1 h" or "1 h 15 min". From 100 hours, the minutes are left out.
@@ -2036,6 +2093,9 @@
         document.addEventListener('visibilitychange', () => {
             showTime(); // right away, as browsers slow down the line above while the page is in the background
             updateWakeLock();
+            if (!document.hidden) {
+                syncWithDrive(); // the user may have practiced on another device
+            }
         });
         // iPhones only let a page play a sound later on if it was loaded during a click
         document.addEventListener('click', () => document.getElementById('bellSound').load(), { once: true });
@@ -2052,6 +2112,7 @@
             document.querySelector('main').hidden = false; // first, as what is hidden can't get the focus
             continueSession();
             showPracticeStart();
+            syncWithDrive();
         }
 
         function loadCurrentSession() {
@@ -2129,25 +2190,35 @@
         async function reloadSessions() {
             let isLoaded = true;
             try {
-                const savedSessions = await useSessionStore('readonly', store => store.getAll());
-                sessions = savedSessions.filter(session => isSession(session) && isDateText(session.end))
-                    .sort(compareStarts);
-                if (sessions.length < savedSessions.length) {
-                    console.warn(`${savedSessions.length - sessions.length} saved sessions are not recognized`);
-                }
+                sessions = await loadSessions();
             } catch (e) {
                 console.warn('Could not load the sessions:', e);
                 isLoaded = false;
             }
             document.getElementById('loadError').hidden = isLoaded;
             showReview();
+            showBackupWarning();
             return isLoaded;
         }
 
-        // Adds sessions to the finished ones, or replaces the ones with the same id. This and removeSession() are the only ways to
-        // change them. Saves either all of them or none. Returns whether that worked.
-        function putSessions(changedSessions) {
-            return changeSessions(store => changedSessions.forEach(session => store.put(session)));
+        // returns the finished sessions in the database, the oldest first, or throws an error
+        async function loadSessions() {
+            const savedSessions = await useSessionStore('readonly', store => store.getAll());
+            const recognized = savedSessions.filter(session => isSession(session) && isDateText(session.end)).sort(compareStarts);
+            if (recognized.length < savedSessions.length) {
+                console.warn(`${savedSessions.length - recognized.length} saved sessions are not recognized`);
+            }
+            return recognized;
+        }
+
+        // Adds sessions to the finished ones, or replaces the ones with the same id. Use this and removeSession() for everything the
+        // user changes. Saves either all of them or none. Returns whether that worked.
+        async function putSessions(changedSessions) {
+            const isSaved = await changeSessions(store => changedSessions.forEach(session => store.put(session)));
+            if (isSaved) {
+                addNotBackedUp(changedSessions);
+            }
+            return isSaved;
         }
 
         // deletes a finished session, and returns whether that worked
@@ -2159,7 +2230,7 @@
             return isRemoved;
         }
 
-        // does the work for these two, and then shows the changes here and in other browser tabs
+        // does the work for these two and for saveMerged(), and then shows the changes here and in other browser tabs
         async function changeSessions(action) {
             try {
                 await useSessionStore('readwrite', action);
@@ -2181,6 +2252,8 @@
             button?.toggleAttribute('disabled', false);
             if (!isSaved) {
                 alert('This could not be saved. Your browser\'s storage may be full or blocked.');
+            } else {
+                syncAfterSaving();
             }
             return isSaved;
         }
@@ -2974,13 +3047,35 @@
                 return createActivityNotes(periodSessions);
             }
             if (periodSessions.length === 0) {
-                return [createText('p', 'review-hint', `No practice in this ${reviewPeriod}.`)];
+                return createEmptyPeriod();
             }
             // the sessions of a whole month or year would be a very long list
             const sessionElements = reviewPeriod === 'week'
                 ? [createText('h3', 'review-heading', 'Sessions'), ...createSessionList(periodSessions)]
                 : [createText('p', 'review-hint', reviewPeriod === 'month' ? 'Click a day to see its sessions.' : 'Click a month to open it.')];
             return [createText('h3', 'review-heading', 'Time per activity'), ...createActivityTotals(periodSessions), ...sessionElements];
+        }
+
+        // Creates what is shown for a period without sessions. In the current one, that also says when the last session was. Otherwise
+        // it looks like the sessions are gone, e.g. on a Monday, when a new week starts.
+        function createEmptyPeriod() {
+            const { start, end } = getReviewPeriod();
+            const now = new Date();
+            const lastSession = sessions.findLast(session => new Date(session.start) < start);
+            if (now < start || now >= end || !lastSession) {
+                return [createText('p', 'review-hint', `No practice in this ${reviewPeriod}.`)];
+            }
+            const lastStart = new Date(lastSession.start);
+            const showButton = createText('button', 'filter-btn', `‹ Show that ${reviewPeriod}`);
+            showButton.onclick = () => {
+                reviewDate = lastStart;
+                showReview();
+                document.getElementById('reviewHeading').focus({ preventScroll: true }); // the button that was clicked is gone
+            };
+            const text = `No practice in this ${reviewPeriod} yet. Your last session was on ${formatDay(lastStart, { weekday: 'long' })}.`;
+            const container = createText('div', 'empty-period', '');
+            container.append(createText('p', 'review-hint', text), showButton);
+            return [container];
         }
 
         // creates a button with a bar for each activity that was practiced, the one with the most time first
@@ -3298,6 +3393,7 @@
             driveProblem = '';
             drive.loadScript();
             showDrive();
+            syncWithDrive();
             document.getElementById('backupDialog').showModal();
         }
 
@@ -3311,6 +3407,7 @@
             }
             const contents = JSON.stringify({ app: 'practiceLog', version: BACKUP_VERSION, activitySuggestions, routines, sessions }, null, 2);
             downloadFile(new Blob([contents], { type: 'application/json' }), `practice-log-backup-${getTimeValues(null).day}.json`);
+            markBackedUp(sessions);
             closeBackup(`Saved a backup file with ${formatCount(sessions.length, 'session')} and ${formatCount(routines.length, 'routine')}.` +
                 (currentSession ? ' The session in progress isn\'t included.' : ''));
         }
@@ -3392,8 +3489,7 @@
             button.disabled = false;
         }
 
-        // Returns the lists in the text of a backup file: { activitySuggestions, routines, sessions }. Throws an ImportError
-        // if anything in it isn't valid.
+        // Returns the lists in the text of a backup file, see readLists(). Throws an ImportError if anything in it isn't valid.
         function readBackup(text) {
             let data = null;
             try {
@@ -3407,6 +3503,12 @@
             if (data.version > BACKUP_VERSION) {
                 throw new ImportError('It was made with a newer version of Practice Log. Please reload this page and try again.');
             }
+            return readLists(data);
+        }
+
+        // Returns a copy of the lists in the data of a backup file, or of the file in Google Drive:
+        // { activitySuggestions, routines, sessions }
+        function readLists(data) {
             const isId = id => id.length <= 100;
             return {
                 activitySuggestions: readBackupList(data.activitySuggestions, 'activity suggestion', isActivitySuggestion)
@@ -3465,13 +3567,18 @@
             };
         }
 
+        function copyDeletion({ list, id, deletedAt }) {
+            return { list, id, deletedAt: copyDate(deletedAt) };
+        }
+
         const COPY_FUNCTIONS = { activitySuggestions: copyActivitySuggestion, routines: copyRoutine, sessions: copySession };
 
         // Works out what importing the lists from readBackup() would do. The result is that of mergeData(). What was deleted in this
         // browser after the file was saved comes back, as that's what a backup is for.
         function planImport(imported) {
-            const current = { activitySuggestions: loadActivitySuggestions(), routines: loadRoutines(), sessions, deleted: [] };
-            const deletedTimes = getDeletedTimes(loadDeleted());
+            const deleted = loadDeleted();
+            const deletedTimes = getDeletedTimes(deleted);
+            const current = { ...loadAll(sessions), deleted: [] };
             const prepare = listName => {
                 const currentById = new Map(current[listName].map(item => [getItemId(listName, item), COPY_FUNCTIONS[listName](item)]));
                 return imported[listName].map(item => {
@@ -3483,28 +3590,35 @@
                     return getContent(before) === getContent(item) ? before : item;
                 });
             };
-            return mergeData(current, {
+            const merged = mergeData(current, {
                 activitySuggestions: prepare('activitySuggestions'), routines: prepare('routines'), sessions: prepare('sessions'), deleted: []
             });
+            return { ...merged, deleted };
         }
 
-        function isNeverSaved(key) {
-            return localStorage.getItem(key) === null;
+        // Everything in this browser that can be merged with another version of it, with the given sessions. What is in isDefault was
+        // never saved here.
+        function loadAll(sessions) {
+            const isNeverSaved = key => localStorage.getItem(key) === null;
+            return {
+                activitySuggestions: loadActivitySuggestions(),
+                routines: loadRoutines(),
+                sessions,
+                deleted: loadDeleted(),
+                isDefault: { activitySuggestions: isNeverSaved(ACTIVITY_SUGGESTIONS_KEY), routines: isNeverSaved(ROUTINES_KEY) }
+            };
         }
 
-        // Merges what is in this browser with another version of it, from a backup file or later Google Drive. Both have
-        // { activitySuggestions, routines, sessions, deleted }, and the other one must have been checked and copied as in readBackup().
-        // Changes nothing yet. Returns the merged lists, and in added, updated and removed what is different from this browser, each
-        // with { activitySuggestions, routines, sessions }.
-        function mergeData(current, other) {
+        // Merges the result of loadAll() with another version of it, from a backup file or Google Drive. The other one has the same
+        // lists, and must have been checked and copied with readLists(). Changes nothing yet. Returns the merged lists, and in added,
+        // updated and removed what is different from the current ones, each with { activitySuggestions, routines, sessions }.
+        // If two versions of something have the same time, the current one is kept, or the other one if isOtherPreferred is true.
+        function mergeData(current, other, isOtherPreferred = false) {
             const deleted = mergeDeleted(current.deleted, other.deleted);
             const deletedTimes = getDeletedTimes(deleted);
-            const merge = (listName, isDefault) => mergeList(listName, current[listName], other[listName], isDefault, deletedTimes);
-            const results = {
-                activitySuggestions: merge('activitySuggestions', isNeverSaved(ACTIVITY_SUGGESTIONS_KEY)),
-                routines: merge('routines', isNeverSaved(ROUTINES_KEY)),
-                sessions: merge('sessions', false)
-            };
+            const merge = listName => mergeList(listName, current[listName], other[listName],
+                { isDefault: current.isDefault?.[listName], isOtherPreferred, deletedTimes });
+            const results = { activitySuggestions: merge('activitySuggestions'), routines: merge('routines'), sessions: merge('sessions') };
             const pick = part => Object.fromEntries(Object.entries(results).map(([listName, result]) => [listName, result[part]]));
             return { ...pick('list'), deleted, added: pick('added'), updated: pick('updated'), removed: pick('removed') };
         }
@@ -3522,19 +3636,22 @@
         }
 
         // Does this for one of the lists. What is only in one of them is kept, and if something is in both, the one that was changed
-        // last, or the one in this browser if that isn't known. But if it was deleted after that, it's left out. isDefault is for the
+        // last, see mergeData() if that isn't known. But if it was deleted after that, it's left out. isDefault is for the
         // sample routine and default suggestions that were never saved here: the other list replaces them. Otherwise the ones that
         // the user changed or deleted would come back.
-        function mergeList(listName, current, other, isDefault, deletedTimes) {
+        function mergeList(listName, current, other, { isDefault, isOtherPreferred, deletedTimes }) {
             const getId = item => getItemId(listName, item);
             const isKept = item => !isDeleted(listName, item, deletedTimes);
             const currentById = new Map(current.map(item => [getId(item), COPY_FUNCTIONS[listName](item)]));
             const added = other.filter(item => !currentById.has(getId(item)) && isKept(item));
             const updated = other.filter(item => {
                 const before = currentById.get(getId(item));
+                if (!before || !isKept(item)) {
+                    return false;
+                }
                 // the time counts even if the rest is the same, as it may have been deleted and added again
-                return before && isKept(item) && (getTime(item.changedAt) > getTime(before.changedAt) ||
-                    (isDefault && getContent(item) !== getContent(before)));
+                const difference = getTime(item.changedAt) - getTime(before.changedAt);
+                return difference > 0 || ((isDefault || (isOtherPreferred && difference === 0)) && getContent(item) !== getContent(before));
             });
             const updatedById = new Map(updated.map(item => [getId(item), item]));
             const removed = current.filter(item => !isKept(item) && !updatedById.has(getId(item)));
@@ -3556,6 +3673,7 @@
             const addedText = describeImported(added);
             const updatedText = describeImported(updated);
             if (!addedText && !updatedText) {
+                markBackedUp(imported.sessions);
                 closeBackup('Everything in this file is already here.');
                 return;
             }
@@ -3566,25 +3684,68 @@
 
             await reload(); // again, as another browser tab may have saved something in the meantime
             const plan = planImport(imported);
-            const oldTexts = [ROUTINES_KEY, ACTIVITY_SUGGESTIONS_KEY].map(key => [key, localStorage.getItem(key)]);
+            if (!await saveMerged(plan)) {
+                throw new ImportError('This browser\'s storage is full or blocked.');
+            }
+            markBackedUp([...imported.sessions, ...plan.added.sessions]); // some have another time than in the file, see planImport()
+            closeBackup('Import finished.');
+            syncAfterSaving();
+        }
+
+        // Saves the result of mergeData() in this browser, and shows it. Saves either everything or nothing, and returns whether that
+        // worked. A routine or session that is being edited stays open, and so does the current session.
+        async function saveMerged(merged) {
             const saveError = document.getElementById('saveError');
-            const hasUnsavedChanges = !saveError.hidden; // the import would lose them
-            const isSaved = !hasUnsavedChanges &&
-                saveList(ROUTINES_KEY, 'routines', plan.routines) &&
-                saveList(ACTIVITY_SUGGESTIONS_KEY, 'activitySuggestions', plan.activitySuggestions) &&
-                await putSessions([...plan.added.sessions, ...plan.updated.sessions]); // last, as the others can be put back
+            if (!saveError.hidden) {
+                return false; // there are changes that couldn't be saved, and this would lose them
+            }
+            const keys = { routines: ROUTINES_KEY, activitySuggestions: ACTIVITY_SUGGESTIONS_KEY, deleted: DELETED_KEY };
+            const before = loadAll([]);
+            const changedLists = Object.keys(keys).filter(listName => JSON.stringify(merged[listName]) !== JSON.stringify(before[listName]));
+            const oldTexts = changedLists.map(listName => [keys[listName], localStorage.getItem(keys[listName])]);
+
+            const { added, updated, removed } = merged;
+            const isSaved = changedLists.every(listName => saveList(keys[listName], listName, merged[listName])) &&
+                // the sessions are last, as the others can be put back
+                ([added, updated, removed].every(({ sessions }) => sessions.length === 0) || await changeSessions(store => saveMergedSessions(store, merged)));
             if (!isSaved) {
                 oldTexts.filter(([key, text]) => localStorage.getItem(key) !== text)
                     .forEach(([key, text]) => text === null ? localStorage.removeItem(key) : localStorage.setItem(key, text));
-                saveError.hidden = !hasUnsavedChanges; // the user gets another message for the import
-                throw new ImportError('This browser\'s storage is full or blocked.');
+                saveError.hidden = true; // the user gets another message for this
+                return false;
             }
-            // a routine or session that is being edited stays open, and so does the current session
-            ({ routines, activitySuggestions } = plan);
-            showActivityNames();
-            showRoutines();
-            showReview();
-            closeBackup('Import finished.');
+            // Only shows what has changed, as the user may be clicking something. The lists are loaded again, as the user may also have
+            // changed something while the sessions were being saved.
+            if (changedLists.includes('activitySuggestions')) {
+                activitySuggestions = loadActivitySuggestions();
+                showActivityNames();
+                showActivitySuggestions();
+            }
+            if (changedLists.includes('routines')) {
+                routines = loadRoutines();
+                showRoutines();
+                showReview(); // it has the names of routines
+            }
+            return true;
+        }
+
+        // Saves the merged sessions in the database, for saveMerged(). The user may have changed one of them after they were loaded for
+        // merging, so this looks at each one again before replacing or deleting it. A newer version stays, and the next sync merges it.
+        function saveMergedSessions(store, { added, updated, removed, deleted }) {
+            const changeIf = (id, isOlder, change) => {
+                const request = store.get(id);
+                request.onsuccess = () => {
+                    if (request.result && isOlder(request.result)) {
+                        change();
+                    }
+                };
+            };
+            const deletedTimes = getDeletedTimes(deleted);
+            added.sessions.forEach(session => store.put(session));
+            updated.sessions.forEach(session =>
+                changeIf(session.id, saved => getTime(saved.changedAt) <= getTime(session.changedAt), () => store.put(session)));
+            removed.sessions.forEach(({ id }) =>
+                changeIf(id, saved => isDeleted('sessions', saved, deletedTimes), () => store.delete(id)));
         }
 
         // e.g. "143 sessions (Jan 3 - Dec 20), 2 routines", or "" if there is nothing
@@ -3611,22 +3772,47 @@
         }
 
         // ── Google Drive ────────────────────────────────────────────────────
-        // Connecting to the user's Google Drive, in the Backup dialog. The general code for this is in google-drive.js.
+        // Connecting to the user's Google Drive, in the Backup dialog, and syncing with it. The general code for this is in
+        // google-drive.js.
 
         // The app's id from the Google Cloud console. It isn't secret, as it only works on our own website.
         const DRIVE_CLIENT_ID = '797996803633-nmfj9di67g1e9snag15q2fti82cop4ht.apps.googleusercontent.com';
 
+        const GOOGLE_UNREACHABLE = 'Google can\'t be reached. Please check your internet connection.';
+
         let driveProblem = ''; // what went wrong the last time the user tried to connect, or ''
+        let syncProblem = ''; // what went wrong with the last sync, or ''
+        let isSyncing = false;
+        let isSyncNeeded = false; // whether something has changed since the current sync started
+        // Whether the popup for a new token may open when something is saved. If the user closed it or the browser blocked it, it doesn't
+        // open by itself again until they click Reconnect or reload the page.
+        let canReconnect = true;
         const drive = createGoogleDrive({
             clientId: DRIVE_CLIENT_ID,
             tokenKey: 'practiceLog.driveToken',
             tokenExpiresAtKey: 'practiceLog.driveTokenExpiresAt',
-            onChange: showDrive
+            onChange: handleDriveChange,
+            onConnected: () => {
+                canReconnect = true;
+                syncWithDrive();
+            }
         });
         // Users who never connected only load Google's script when they open the dialog, so that Google doesn't know about the others.
         // The privacy policy says so too.
         if (drive.getState() !== 'disconnected') {
             drive.loadScript();
+        }
+        window.addEventListener('online', syncWithDrive);
+
+        // when the user connects or disconnects, here or in another browser tab, or Google's script was loaded
+        function handleDriveChange() {
+            if (drive.getState() === 'disconnected') {
+                // the next account may be another one, so then everything has to be compared again
+                localStorage.removeItem(DRIVE_SYNC_KEY);
+                localStorage.removeItem(DRIVE_CHANGE_KEY);
+                syncProblem = '';
+            }
+            showDrive();
         }
 
         // shows the part about Google Drive in the Backup dialog
@@ -3636,13 +3822,15 @@
                 disconnected: 'Connect your Google Drive to have the same practice log on all your devices, and to keep it safe if you ' +
                     'lose one. The app only sees its own file there, and none of your other files in Drive.',
                 connecting: 'Waiting for Google...',
-                connected: 'Connected to your Google Drive.',
-                expired: 'Google Drive reconnects by itself the next time you save something. To get changes from your other devices now, ' +
-                    'click Reconnect.'
+                connected: describeSync(),
+                expired: hasUnsyncedChanges()
+                    ? 'Your latest changes aren\'t in your Google Drive yet. Click Reconnect to sync them.'
+                    : 'Google Drive reconnects by itself the next time you save something. To get changes from your other devices now, ' +
+                        'click Reconnect.'
             };
             document.getElementById('driveText').textContent = texts[state];
 
-            const problem = drive.getScriptState() === 'failed' ? 'Google can\'t be reached. Please check your internet connection.' : driveProblem;
+            const problem = drive.getScriptState() === 'failed' ? GOOGLE_UNREACHABLE : driveProblem || syncProblem;
             document.getElementById('driveProblem').textContent = problem;
             document.getElementById('driveProblem').hidden = !problem;
 
@@ -3654,6 +3842,21 @@
             // also after the access has expired, for users who don't want to connect again
             disconnectButton.hidden = state !== 'connected' && state !== 'expired';
             connectButton.disabled = disconnectButton.disabled = state === 'connecting' || drive.getScriptState() !== 'loaded';
+            showBackupWarning();
+        }
+
+        // the text while Google Drive is connected
+        function describeSync() {
+            if (isSyncing) {
+                return 'Syncing with your Google Drive...';
+            }
+            const lastSync = loadLastSync();
+            if (hasUnsyncedChanges()) {
+                return syncProblem ? 'Your latest changes aren\'t in your Google Drive yet.' : 'Connected to your Google Drive.';
+            }
+            const syncedAt = new Date(lastSync.syncedAt);
+            const day = formatRecentDay(syncedAt).replace(/^(Today|Yesterday)$/, word => word.toLowerCase());
+            return `Connected to your Google Drive. Last synced ${day} at ${formatTime(syncedAt)}.`;
         }
 
         async function connectDrive() {
@@ -3671,6 +3874,243 @@
             if (confirm('Disconnect Google Drive? Your practice log stays in this browser, and nothing is deleted from your Google Drive.')) {
                 drive.disconnect();
             }
+        }
+
+        // ── Google Drive: syncing ───────────────────────────────────────────
+        // One file in Google Drive has the same as a backup file, and also what was deleted:
+        // { app, version, driveVersion, activitySuggestions: [...], routines: [...], sessions: [...], deleted: [...] }
+        // A sync merges it with what is in this browser, and saves the result in both places. So nothing is ever lost if two devices
+        // sync at the same moment: if one of them overwrites the file of the other, that one adds its part again at its next sync.
+
+        const DRIVE_FILE_NAME = getDriveFileName('practice-log.json');
+        // Needs to be higher whenever anything is added to the format, even a small thing. An older page would leave it out when it
+        // saves the file, but now it asks the user to reload the page instead.
+        const DRIVE_VERSION = 1;
+        const DRIVE_FILE_UNRECOGNIZED = 'The file in your Google Drive isn\'t recognized, so nothing was synced.';
+
+        // an error with a message for the user, saying why the sync didn't work
+        class SyncError extends Error {}
+
+        // Called after everything the user saves, except in the session in progress. Remembers that there is something to sync, and
+        // starts that. If Google Drive needs a new token, this opens the popup, which is only possible right after a click.
+        async function syncAfterSaving() {
+            if (drive.getState() === 'disconnected') {
+                return;
+            }
+            if (!saveQuietly(DRIVE_CHANGE_KEY, crypto.randomUUID())) {
+                localStorage.removeItem(DRIVE_SYNC_KEY); // so that it doesn't seem that there is nothing new
+            }
+            showDrive();
+            if (document.getElementById('settingsDialog').open) {
+                return; // the user may change more there, and a popup would be in the way
+            }
+            const isAfterClick = navigator.userActivation?.isActive ?? true; // older browsers don't know, so just try it
+            if (drive.getState() === 'expired' && drive.getScriptState() === 'loaded' && navigator.onLine && canReconnect && isAfterClick) {
+                canReconnect = false;
+                await drive.connect(); // which calls onConnected if it worked, and that syncs
+                return;
+            }
+            syncWithDrive();
+        }
+
+        // called when the settings are closed
+        function syncAfterSettings() {
+            if (drive.getState() !== 'disconnected' && hasUnsyncedChanges()) {
+                syncAfterSaving();
+            }
+        }
+
+        // Syncs with Google Drive if it's connected. Call this whenever there may be something new, here or in Drive. Only one sync runs
+        // at a time. If something changes in the meantime, another one follows. Shows a problem only in the dialog, as the sync is
+        // tried again the next time.
+        async function syncWithDrive() {
+            isSyncNeeded = true;
+            if (isSyncing) {
+                return;
+            }
+            while (isSyncNeeded && drive.getState() === 'connected') {
+                isSyncNeeded = false;
+                isSyncing = true;
+                showDrive();
+                try {
+                    await syncOnce();
+                    syncProblem = '';
+                } catch (e) {
+                    console.warn('Syncing with Google Drive failed:', e);
+                    syncProblem = describeSyncProblem(e);
+                }
+                isSyncing = false;
+                showDrive();
+            }
+        }
+
+        function describeSyncProblem(error) {
+            if (drive.getState() !== 'connected') {
+                return ''; // the text for that state says what to do
+            }
+            if (error instanceof SyncError) {
+                return error.message;
+            }
+            if (error.isDriveFull) {
+                return 'Your Google Drive is full, so nothing more can be saved there.';
+            }
+            // fetch() throws a TypeError if there is no connection
+            return error instanceof TypeError ? GOOGLE_UNREACHABLE : 'Syncing didn\'t work this time. It will be tried again.';
+        }
+
+        // does the actual work for syncWithDrive(), or throws an error
+        async function syncOnce() {
+            const files = await drive.findFiles(DRIVE_FILE_NAME);
+            const lastSync = loadLastSync();
+            const isSameInDrive = files.length === 1 && files[0].md5Checksum === lastSync?.checksum;
+            // the number of sessions is only different if the browser lost its database
+            if (isSameInDrive && !hasUnsyncedChanges() && (await loadSessions()).length === lastSync.sessionCount) {
+                saveLastSync({ ...lastSync, syncedAt: new Date().toISOString() });
+                return;
+            }
+
+            // normally there is one file, or none the first time, see findFiles()
+            const versions = [];
+            for (const { id } of files) {
+                versions.push(readDriveFile(await (await drive.readFile(id)).text()));
+            }
+            const inDrive = versions.length > 0 ? versions.reduce((merged, version) => mergeData(merged, version)) : null;
+
+            // From here until the lists are saved in saveMerged(), nothing may wait for anything else, as the user could otherwise
+            // change something in between
+            const savedSessions = await loadSessions();
+            const changeId = localStorage.getItem(DRIVE_CHANGE_KEY);
+            const current = loadAll(savedSessions);
+            const merged = inDrive ? mergeData(current, inDrive, true) : current;
+            if (inDrive && !await saveMerged(merged)) {
+                throw new SyncError('This browser\'s storage is full or blocked, so nothing was synced.');
+            }
+
+            const isUpToDate = versions.length === 1 && getComparableText(merged) === getComparableText(inDrive);
+            const savedFile = isUpToDate ? files[0] : await drive.saveFile(DRIVE_FILE_NAME, createDriveFile(merged), files[0]?.id);
+            for (const { id } of files.slice(1)) {
+                await drive.deleteFile(id); // everything in it is in the first one now
+            }
+            if (drive.getState() === 'disconnected') {
+                return; // in the meantime
+            }
+            saveLastSync({
+                checksum: savedFile.md5Checksum, changeId, sessionCount: merged.sessions.length, syncedAt: new Date().toISOString()
+            });
+            markBackedUp(merged.sessions);
+        }
+
+        // Returns the lists in the text of the file in Google Drive, checked and copied like those in a backup file, and what was
+        // deleted. Throws an error if anything isn't recognized, so that the file is never overwritten then.
+        function readDriveFile(text) {
+            let data = null;
+            try {
+                data = JSON.parse(text);
+            } catch {
+                // not JSON, so it isn't recognized either
+            }
+            if (data?.version > BACKUP_VERSION || data?.driveVersion > DRIVE_VERSION) {
+                throw new SyncError('There is a newer version of Practice Log. Please reload this page to sync again.');
+            }
+            const isDeletedItem = item => isDeletion(item) && item.id.length <= 200;
+            if (data?.app !== 'practiceLog' || data.version !== BACKUP_VERSION || data.driveVersion !== DRIVE_VERSION ||
+                    !Array.isArray(data.deleted) || !data.deleted.every(isDeletedItem)) {
+                throw new SyncError(DRIVE_FILE_UNRECOGNIZED);
+            }
+            try {
+                return { ...readLists(data), deleted: data.deleted.map(copyDeletion) };
+            } catch (e) {
+                console.warn('The file in Google Drive is not recognized:', e);
+                throw new SyncError(DRIVE_FILE_UNRECOGNIZED);
+            }
+        }
+
+        // returns the file to save in Google Drive, as a Blob
+        function createDriveFile(data) {
+            const contents = { app: 'practiceLog', version: BACKUP_VERSION, driveVersion: DRIVE_VERSION, ...copyAll(data) };
+            return new Blob([JSON.stringify(contents)], { type: 'application/json' });
+        }
+
+        function copyAll({ activitySuggestions, routines, sessions, deleted }) {
+            return {
+                activitySuggestions: activitySuggestions.map(copyActivitySuggestion),
+                routines: routines.map(copyRoutine),
+                sessions: sessions.map(copySession),
+                deleted: deleted.map(copyDeletion)
+            };
+        }
+
+        // Returns a text for comparing what is here and in Google Drive. The order of the lists doesn't count, as it can be different on
+        // each device, and they would otherwise keep saving their own order.
+        function getComparableText(data) {
+            return JSON.stringify(Object.values(copyAll(data)).map(list => list.map(item => JSON.stringify(item)).sort()));
+        }
+
+        function loadLastSync() {
+            const isValid = value => typeof value?.checksum === 'string' && Number.isInteger(value.sessionCount) && isDateText(value.syncedAt);
+            return loadSaved(DRIVE_SYNC_KEY, isValid, null);
+        }
+
+        function saveLastSync(lastSync) {
+            saveQuietly(DRIVE_SYNC_KEY, lastSync);
+        }
+
+        function hasUnsyncedChanges() {
+            const lastSync = loadLastSync();
+            return lastSync === null || lastSync.changeId !== localStorage.getItem(DRIVE_CHANGE_KEY);
+        }
+
+        // ── Warning about sessions that aren't backed up ────────────────────
+        // They are backed up if they are in Google Drive or in a backup file. The dialog says how many aren't, and the button that opens
+        // it gets an orange dot, but not after every single session, as users would then learn to ignore it.
+
+        const SESSIONS_BEFORE_WARNING = 7;
+
+        // the finished sessions that aren't backed up
+        function getNotBackedUp() {
+            const saved = loadSaved(NOT_BACKED_UP_KEY, value => Array.isArray(value?.notBackedUp), null);
+            if (!saved) {
+                return sessions;
+            }
+            const ids = new Set(saved.notBackedUp.map(item => item?.id));
+            return sessions.filter(({ id }) => ids.has(id));
+        }
+
+        // called when sessions were added or changed
+        function addNotBackedUp(changedSessions) {
+            if (localStorage.getItem(NOT_BACKED_UP_KEY) !== null) { // otherwise none of them are
+                saveNotBackedUp([...getNotBackedUp(), ...changedSessions]);
+            }
+        }
+
+        // Called when sessions were saved somewhere else. The ones that were changed in the meantime still aren't backed up.
+        function markBackedUp(savedSessions) {
+            const getText = session => JSON.stringify(copySession(session));
+            const savedTexts = new Map(savedSessions.map(session => [session.id, getText(session)]));
+            saveNotBackedUp(getNotBackedUp().filter(session => savedTexts.get(session.id) !== getText(session)));
+        }
+
+        function saveNotBackedUp(list) {
+            const ids = [...new Set(list.map(({ id }) => id))];
+            saveQuietly(NOT_BACKED_UP_KEY, { notBackedUp: ids.map(id => ({ id })) });
+            showBackupWarning();
+        }
+
+        // Shows the number of sessions in the dialog, and the dot. With Google Drive, the dialog has its own text about that, and there
+        // is only a dot if something isn't synced and the app can't do that by itself.
+        function showBackupWarning() {
+            const state = drive.getState();
+            const count = state === 'disconnected' ? getNotBackedUp().length : 0;
+            const warning = document.getElementById('backupWarning');
+            warning.textContent = `${formatCount(count, 'session')} ${count === 1 ? 'isn\'t' : 'aren\'t'} backed up yet.`;
+            warning.hidden = count === 0;
+
+            const hasWarning = state === 'disconnected' ? count >= SESSIONS_BEFORE_WARNING
+                : hasUnsyncedChanges() && (state === 'expired' || syncProblem !== '');
+            const button = document.getElementById('backupBtn');
+            button.classList.toggle('has-warning', hasWarning);
+            button.title = hasWarning ? 'Backup and reports - your latest changes aren\'t backed up' : 'Backup and reports';
+            button.setAttribute('aria-label', button.title);
         }
     </script>
 </body>

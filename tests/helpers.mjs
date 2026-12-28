@@ -111,7 +111,12 @@ async function startChrome() {
                 resolve(match[1]);
             }
         });
-        setTimeout(() => reject(new Error(`Chrome did not start: ${output}`)), 20000).unref();
+        setTimeout(() => {
+            reject(new Error(`Chrome did not start. Run the test again. ${output}`));
+            if (!/ws:\/\//.test(output)) {
+                chrome.kill('SIGKILL'); // otherwise the test would wait for it forever
+            }
+        }, 20000).unref();
     });
 
     const stop = async () => {
@@ -126,8 +131,8 @@ async function startChrome() {
 }
 
 // Opens a browser for a test, and closes it when the test ends. Returns an object with everything a test needs to use
-// the page and to check what it did.
-export async function openBrowser(test) {
+// the page and to check what it did. With a drive from startFakeDrive(), the page uses that and the fake Google.
+export async function openBrowser(test, { drive = null } = {}) {
     const webServer = await startWebServer();
     test.after(webServer.stop);
     const chrome = await startChrome();
@@ -398,6 +403,20 @@ export async function openBrowser(test) {
     await send('Runtime.enable');
     await page.setSize(900, 900);
     await page.runBeforeOpening(TEST_DATABASE_SCRIPT);
+    if (drive) {
+        await page.setUpFakeGoogle();
+        // sends requests for Google Drive to the fake one. A test can set isOffline to make them fail.
+        await page.runBeforeOpening(`{
+            const realFetch = window.fetch;
+            window.isOffline = false;
+            window.fetch = async (url, options) => {
+                if (isOffline) {
+                    throw new TypeError('Failed to fetch');
+                }
+                return realFetch(String(url).replace('https://www.googleapis.com', '${drive.url}'), options);
+            };
+        }`);
+    }
     await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadFolder, eventsEnabled: true });
     return page;
 }
