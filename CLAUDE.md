@@ -2,7 +2,7 @@
 
 Practice Log is a static website, hosted on Github Pages, which allows a user to plan music practice sessions, and also log them to provide a daily history of practice.
 
-**Read the relevant section of [CLAUDE-DECISIONS.md](CLAUDE-DECISIONS.md) before changing how any of these work:** the saved data, the activity suggestions, routines, the current session with its timers and notes from last time, logging and changing sessions, the Review tab, or backup files and reports. It explains how they work and why, including what was left out on purpose.
+**Read the relevant section of [CLAUDE-DECISIONS.md](CLAUDE-DECISIONS.md) before changing how any of these work:** the saved data, the activity suggestions, routines, the current session with its timers and notes from last time, logging and changing sessions, the Review tab, backup files and reports, or Google Drive syncing. It explains how they work and why, including what was left out on purpose.
 
 ## Structure of the project and architectural principles
 
@@ -10,7 +10,7 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
 - Project is deployed through Github Pages. Every commit and push to main results in a new deployment. A sister repo, adevine.github.io, is the root project for the Github Pages account. Note that project uses a CNAME of www.alexdevine.com, so when this repo is deployed it becomes accessible at https://www.alexdevine.com/practice-log.
 - There are sister projects practice-roulette, violin-tuner and call-and-response (and potentially others as they ar added). The general structure, style themes and layout should match the sister projects.
 - It only contains static content. The whole app is in a single page, index.html, which should contain simple, easy-to-read HTML, basic Javascript and CSS. Only the code that is shared with a sister project has its own file, `google-drive.js`. At some point a manifest.webmanifest and service-worker.js make it installable as an app.
-- User-entered data is saved in the browser: the finished sessions in IndexedDB, and everything else in localStorage. Users will also be able to connect their Google Drive, and then both are synced with it. This only uses the client-side library https://accounts.google.com/gsi/client, so no server is needed, and a very narrow scope, https://www.googleapis.com/auth/drive.appdata, which only gives access to the app's own hidden folder.
+- User-entered data is saved in the browser: the finished sessions in IndexedDB, and everything else in localStorage. Users can also connect their Google Drive, and then both are synced with it, except for the session in progress. This only uses the client-side library https://accounts.google.com/gsi/client, so no server is needed, and a very narrow scope, https://www.googleapis.com/auth/drive.appdata, which only gives access to the app's own hidden folder.
 - The privacy policy is privacy-practicelog.html in the adevine.github.io repo. Update it if the app starts storing or sending anything new.
 
 ## Principles
@@ -35,7 +35,7 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
 
 ## Security rules
 
-Routines and sessions can come from someone else, through an import or later Google Drive, so never trust them. Code running in our page would have access to the Drive token and the data of all the sister apps.
+Routines and sessions can come from someone else, through an import or Google Drive, so never trust them. Code running in our page would have access to the Drive token and the data of all the sister apps.
 
 - Show anything the user can enter or import (names of activities and routines, notes) with `textContent` or `value`, never by putting it into HTML or into an `onclick`.
 - Check saved and imported data before using it: the right fields, types and ranges. Never overwrite saved data that isn't recognized.
@@ -45,8 +45,6 @@ Routines and sessions can come from someone else, through an import or later Goo
 ## Status
 
 Keep this section short: only what is in progress, and ideas for later. The plan for a larger feature gets its own file while it's being built (`CLAUDE-PLAN-<feature>.md`, also listed in `_config.yml`). When it's finished, move the decisions worth keeping to CLAUDE-DECISIONS.md, without the steps and commits, and delete the plan.
-
-In progress: Google Drive syncing, see [CLAUDE-PLAN-drive-sync.md](CLAUDE-PLAN-drive-sync.md).
 
 Next, with its own plan:
 
