@@ -50,7 +50,7 @@ The privacy policy doesn't need to change, as the service worker only saves copi
 
 Each is reviewed before it's committed.
 
-1. [ ] The manifest, the service worker and the tags in the head, with tests. Add the rule about `FILES` to CLAUDE.md, and the new test file to tests/README.md.
+1. [x] The manifest, the service worker and the tags in the head, with tests. Add the rule about `FILES` to CLAUDE.md, and the new test file to tests/README.md.
 2. [ ] The messages about reloading, and asking the browser to keep the data.
 3. [ ] The instructions. Then push, and Alex installs it on an iPhone and tries the list above.
 4. [ ] Move the decisions to CLAUDE-DECISIONS.md, including any limits found on the iPhone.

@@ -1,0 +1,16 @@
+{
+    "name": "Practice Log",
+    "short_name": "Practice Log",
+    "description": "Plan your music practice with routines, and log what you have practiced.",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#f7f7f7",
+    "theme_color": "#4caf50",
+    "icons": [
+        { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+        { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

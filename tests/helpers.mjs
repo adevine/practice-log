@@ -22,7 +22,8 @@ const CONTENT_TYPES = {
     '.html': 'text/html',
     '.js': 'text/javascript',
     '.png': 'image/png',
-    '.wav': 'audio/wav'
+    '.wav': 'audio/wav',
+    '.webmanifest': 'application/manifest+json'
 };
 
 // Runs in every page before its own script: reads and writes the finished sessions in the database without using the code that
@@ -224,6 +225,12 @@ export async function openBrowser(test, { drive = null } = {}) {
             googleScript = isReachable ? fs.readFileSync(path.join(import.meta.dirname, 'fake-google.js')) : null;
             await send('Fetch.enable', { patterns: [{ urlPattern: 'https://accounts.google.com/*' }] });
         },
+
+        // Stops the web server. After this, only what the service worker has saved can still be opened.
+        goOffline: () => webServer.stop(),
+
+        // What Chrome thinks is missing before the page can be installed as an app
+        getInstallProblems: async () => (await send('Page.getInstallabilityErrors')).installabilityErrors,
 
         // Runs some JavaScript code in every page that is opened from now on, before the page's own script
         runBeforeOpening: source => send('Page.addScriptToEvaluateOnNewDocument', { source }),

@@ -9,7 +9,7 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
 - Project is hosted at git@github.com:adevine/practice-log.git
 - Project is deployed through Github Pages. Every commit and push to main results in a new deployment. A sister repo, adevine.github.io, is the root project for the Github Pages account. Note that project uses a CNAME of www.alexdevine.com, so when this repo is deployed it becomes accessible at https://www.alexdevine.com/practice-log.
 - There are sister projects practice-roulette, violin-tuner and call-and-response (and potentially others as they ar added). The general structure, style themes and layout should match the sister projects.
-- It only contains static content. The whole app is in a single page, index.html, which should contain simple, easy-to-read HTML, basic Javascript and CSS. Only the code that is shared with a sister project has its own file, `google-drive.js`. At some point a manifest.webmanifest and service-worker.js make it installable as an app.
+- It only contains static content. The whole app is in a single page, index.html, which should contain simple, easy-to-read HTML, basic Javascript and CSS. Only the code that is shared with a sister project has its own file, `google-drive.js`. manifest.webmanifest and service-worker.js make it installable as an app.
 - User-entered data is saved in the browser: the finished sessions in IndexedDB, and everything else in localStorage. Users can also connect their Google Drive, and then both are synced with it, except for the session in progress. This only uses the client-side library https://accounts.google.com/gsi/client, so no server is needed, and a very narrow scope, https://www.googleapis.com/auth/drive.appdata, which only gives access to the app's own hidden folder.
 - The privacy policy is privacy-practicelog.html in the adevine.github.io repo. Update it if the app starts storing or sending anything new.
 
@@ -29,6 +29,7 @@ Practice Log is a static website, hosted on Github Pages, which allows a user to
 - No special dashes anywhere (i.e. endash or emdash). Just use hyphens instead.
 - **Keep `google-drive.js` the same in this project and in practice-roulette.** It has the generic code for connecting to Google Drive. Make every change to it in both, and run the tests of both. Anything that is only for one app belongs in that app's index.html. The same goes for `tests/fake-google.js`. A test here fails if they differ.
 - Files that shouldn't be on the website (tests and these notes) are listed in `_config.yml`.
+- **Any new file the page needs must be added to `FILES` in service-worker.js**, or it won't work offline.
 - Browser storage is shared with the sister apps. localStorage, IndexedDB and the Cache API belong to the whole origin (https://www.alexdevine.com), not to a path, so /violin-tuner/, /practice-roulette/ and /call-and-response/ see the same data. Therefore:
     - Prefix all NEW storage names with `practiceLog`, e.g. a localStorage key `practiceLog.someKey`.
     - Never clear storage wholesale (e.g. `localStorage.clear()`), as that would delete the other apps' data too.

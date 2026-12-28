@@ -5,8 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Practice Log</title>
     <link rel="icon" type="image/png" href="images/icon-192.png">
-    <!-- for iPhones and iPads, e.g. when the page is added to the home screen -->
+    <!-- installing as an app: the manifest describes the app, and service-worker.js (registered after loadSessionsAndShowPage()
+         is called) lets it work offline. iPhones and iPads use the apple- icon and title instead of the manifest's. -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#4caf50">
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-title" content="Practice Log">
     <style>
         /* ── Colors used throughout the page (the same as the sister apps) ── */
         :root {
@@ -2105,6 +2109,9 @@
         sessionsChangedChannel?.addEventListener('message', reloadAndShowFinishedSessions);
 
         loadSessionsAndShowPage();
+        // lets the page be installed as an app and work offline. Browsers without service workers just use the page as normal.
+        navigator.serviceWorker?.register('service-worker.js')
+            .catch(e => console.warn('Failed to register the service worker:', e));
         setInterval(updateSessionTimesAndBell, 250);
         document.addEventListener('visibilitychange', () => {
             updateSessionTimesAndBell(); // right away, as browsers slow down the line above while the page is in the background
