@@ -1061,7 +1061,8 @@
     </nav>
 
     <p id="saveError" role="alert" hidden>Your latest changes could not be saved, as this browser's storage is full or blocked.</p>
-    <p id="loadError" role="alert" hidden>Your finished sessions could not be loaded. Please reload this page to try again.</p>
+    <!-- filled in by reloadAndShowFinishedSessions() -->
+    <p id="loadError" role="alert" hidden></p>
 
     <!-- hidden until the saved sessions are loaded, see loadSessionsAndShowPage() -->
     <main class="container" hidden>
@@ -1373,6 +1374,19 @@
     <!-- the general code for connecting to Google Drive, which is shared with practice-roulette -->
     <script src="google-drive.js"></script>
     <script>
+        // ── The installed app ───────────────────────────────────────────────
+        // The page can be installed as an app, see service-worker.js. It then has its own window.
+
+        const IS_INSTALLED_APP = matchMedia('(display-mode: standalone)').matches;
+        // What to ask the user in messages, after "Please". An installed app has no reload button on iPhones and iPads.
+        const HOW_TO_RELOAD = IS_INSTALLED_APP ? 'close and reopen this app' : 'reload this page';
+
+        // Asks the browser to never delete the saved data by itself. Only done in the installed app, as browsers are more likely to
+        // agree to it there, and Firefox shows the user a question. If it doesn't agree, everything still works.
+        if (IS_INSTALLED_APP) {
+            navigator.storage?.persist?.().catch(e => console.warn('Could not ask the browser to keep the data:', e));
+        }
+
         // ── Saved data ──────────────────────────────────────────────────────
         // The finished sessions are saved in IndexedDB, which has much more room, and everything else in localStorage as JSON. All
         // names start with "practiceLog", as the other apps on www.alexdevine.com share the same storage. Lists in localStorage are
@@ -2218,7 +2232,9 @@
                 console.warn('Could not load the sessions:', e);
                 isLoaded = false;
             }
-            document.getElementById('loadError').hidden = isLoaded;
+            const loadError = document.getElementById('loadError');
+            loadError.textContent = `Your finished sessions could not be loaded. Please ${HOW_TO_RELOAD} to try again.`;
+            loadError.hidden = isLoaded;
             updateReviewTab();
             showBackupWarning();
             return isLoaded;
@@ -3536,7 +3552,7 @@
                 throw new ImportError('Only backup files from Practice Log can be imported.');
             }
             if (data.version > BACKUP_FILE_VERSION) {
-                throw new ImportError('It was made with a newer version of Practice Log. Please reload this page and try again.');
+                throw new ImportError(`It was made with a newer version of Practice Log. Please ${HOW_TO_RELOAD} and try again.`);
             }
             return validateAndCopyLists(data);
         }
@@ -4054,7 +4070,7 @@
                 // not JSON, so it isn't recognized either
             }
             if (data?.version > BACKUP_FILE_VERSION || data?.driveVersion > DRIVE_FILE_VERSION) {
-                throw new SyncError('There is a newer version of Practice Log. Please reload this page to sync again.');
+                throw new SyncError(`There is a newer version of Practice Log. Please ${HOW_TO_RELOAD} to sync again.`);
             }
             const isDeletedItem = item => isValidDeletion(item) && item.id.length <= 200;
             if (data?.app !== 'practiceLog' || data.version !== BACKUP_FILE_VERSION || data.driveVersion !== DRIVE_FILE_VERSION ||

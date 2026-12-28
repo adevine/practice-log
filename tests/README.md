@@ -36,7 +36,7 @@ If Chrome isn't found, set the `CHROME_PATH` environment variable to where it is
 - `merging.test.mjs`: remembering what was deleted, and merging what is in two browsers
 - `drive.test.mjs`: connecting to Google Drive and disconnecting it, with a fake Google
 - `drive-sync.test.mjs`: syncing with Google Drive, with two browsers and a fake Drive, and the warning about sessions that aren't backed up
-- `app.test.mjs`: installing the page as an app, and using it offline
+- `app.test.mjs`: installing the page as an app, what is different there, and using it offline
 - `backup.test.mjs`: the Backup dialog with backup files and the export for a spreadsheet, and saving when a routine or session was last changed
 - `review.test.mjs`: the Review tab with a week, month or year of practice, and logging, changing and deleting a session there
 

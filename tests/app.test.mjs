@@ -38,6 +38,40 @@ test('installing the page as an app', async t => {
     await page.checkEqual('there are no errors in the page', page.errors, []);
 });
 
+test('what is different in the installed app', async t => {
+    const drive = await startFakeDrive();
+    t.after(drive.stop);
+    drive.addFile('test-practice-log.json', JSON.stringify({ app: 'practiceLog', version: 1, driveVersion: 2 })); // from a newer version
+    // counts how often the page asks the browser to keep the data. This one always refuses.
+    const countRequests = `window.persistRequests = 0;
+        navigator.storage.persist = async () => { persistRequests++; return false; };`;
+    const showAsInstalled = `{
+        const realMatchMedia = window.matchMedia;
+        window.matchMedia = query => query === '(display-mode: standalone)' ? { matches: true } : realMatchMedia(query);
+    }`;
+    const token = { driveToken: 'test-token', driveTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() };
+
+    for (const isInstalled of [false, true]) {
+        const page = await openBrowser(t, { drive });
+        await page.runBeforeOpening(countRequests + (isInstalled ? showAsInstalled : ''));
+        await page.openWith({ ...SAVED_DATA, ...token });
+        await page.waitFor(() => !isSyncingWithDrive);
+        const where = isInstalled ? 'in the installed app' : 'in a browser tab';
+        const howToReload = isInstalled ? 'close and reopen this app' : 'reload this page';
+        await page.checkEqual(`${where}, it ${isInstalled ? 'asks' : 'doesn\'t ask'} the browser to keep the data`,
+            await page.run(() => persistRequests), isInstalled ? 1 : 0);
+        await page.checkEqual(`${where}, what to do if there is a newer version`, await page.text('#driveProblem'),
+            `There is a newer version of Practice Log. Please ${howToReload} to sync again.`);
+        await page.run(() => {
+            indexedDB.open = () => { throw new Error('Not today'); };
+            return reloadAndShowFinishedSessions();
+        });
+        await page.checkEqual(`${where}, what to do if the sessions can't be loaded`, [await page.isShown('#loadError'), await page.text('#loadError')],
+            [true, `Your finished sessions could not be loaded. Please ${howToReload} to try again.`]);
+        await page.checkEqual(`${where}, there are no errors in the page`, page.errors, []);
+    }
+});
+
 test('saved copies of the app\'s files', async t => {
     const page = await openBrowser(t);
     await openInstalledPage(page);
