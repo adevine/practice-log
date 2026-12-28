@@ -144,6 +144,7 @@ export async function openBrowser(test) {
     const waitingCommands = new Map();
     let onPageLoaded = null;
     let finishedDownloads = 0; // not read by a test yet
+    let googleScript = null; // what is loaded instead of Google's script, or null if Google can't be reached
 
     // Sends a DevTools protocol command to Chrome, see https://chromedevtools.github.io/devtools-protocol/
     const send = (method, params = {}) => new Promise((resolve, reject) => {
@@ -211,6 +212,13 @@ export async function openBrowser(test) {
                 }
             };
         }`),
+
+        // From now on, Google can be reached, but it's the fake one from fake-google.js. Without this, it's as if the browser is
+        // offline. With { isReachable: false }, it's offline again.
+        async setUpFakeGoogle({ isReachable = true } = {}) {
+            googleScript = isReachable ? fs.readFileSync(path.join(import.meta.dirname, 'fake-google.js')) : null;
+            await send('Fetch.enable', { patterns: [{ urlPattern: 'https://accounts.google.com/*' }] });
+        },
 
         // Runs some JavaScript code in every page that is opened from now on, before the page's own script
         runBeforeOpening: source => send('Page.addScriptToEvaluateOnNewDocument', { source }),
@@ -374,6 +382,14 @@ export async function openBrowser(test) {
             send('Page.handleJavaScriptDialog', { accept: page.acceptDialogs });
         } else if (method === 'Runtime.exceptionThrown') {
             page.errors.push(params.exceptionDetails.exception?.description);
+        } else if (method === 'Fetch.requestPaused') {
+            const { requestId } = params;
+            if (googleScript) {
+                send('Fetch.fulfillRequest', { requestId, responseCode: 200, body: googleScript.toString('base64'),
+                    responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }] });
+            } else {
+                send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+            }
         } else if (method === 'Browser.downloadProgress' && params.state === 'completed') {
             finishedDownloads++;
         }

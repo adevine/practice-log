@@ -14,6 +14,7 @@ Users can connect their Google Drive, and then their practice history is the sam
 What is in Drive:
 
 - One file, `practice-log.json`, in the app's hidden folder. It's the same as a backup file, plus the list of what was deleted. So `readBackup` can check it, and there is only one format.
+- On localhost it's called `test-practice-log.json` (`getDriveFileName` in `google-drive.js`), so that testing never changes the real data of the same Google account.
 - The whole file is saved each time. See below for how big it gets.
 - A file that isn't recognized is never overwritten. If it's from a newer version of the app, a message asks the user to reload the page.
 
@@ -55,7 +56,11 @@ When it syncs:
 
 In the "Backup and reports" dialog:
 
-- A part "Google Drive" between Backup and Reports, with a line of text and one button: Connect, Reconnect or Disconnect. When connected, it says when it last synced, e.g. "Synced today at 4:30 PM".
+- A part "Google Drive", with a line of text and a button: Connect or Disconnect. After the access has expired, there is both Reconnect and Disconnect, for users who want to stop syncing. When connected, it says when it last synced, e.g. "Synced today at 4:30 PM".
+- It's the first part, above Backup and Reports, as most users should choose it: it's the easiest way to keep their data safe.
+- After the access has expired, the text must not sound like syncing has stopped, as it reconnects by itself the next time something is saved. Reconnect is only needed to get changes from other devices right away.
+- If something isn't synced and it couldn't reconnect by itself, e.g. because the popup was blocked, the text is "Your latest changes aren't in your Google Drive yet. Click Reconnect to sync them." That's also when the orange dot appears. This comes with the sync in step 5.
+- The Connect and Reconnect buttons have the Google Drive logo (images/google-drive.png, Google's official file from 2026), as people recognize it. Google's rules (https://developers.google.com/workspace/drive/api/guides/branding) don't require showing the Drive logo, but if it's shown, it may only be resized, and a button with it needs a tooltip.
 - There is no button or message anywhere else, and none after each sync.
 - Google's script is only loaded when this dialog opens, or if the user connected before. So users who don't use Drive never contact Google.
 - Disconnecting deletes nothing, neither here nor in Drive.
@@ -108,13 +113,13 @@ Each is reviewed before it's committed. Nothing is pushed before step 6, except 
 
 1. [x] An icon for the app, which Google shows when users connect. It's made in the sizes that the installable app needs later too.
 2. [x] The privacy policy and terms of service in adevine.github.io, and the footer here.
-3. [ ] `google-drive.js`, and connecting and disconnecting in the dialog. Alex tries the popup with the real Google.
+3. [x] `google-drive.js`, and connecting and disconnecting in the dialog. Alex tries the popup with the real Google. The functions for finding, reading and writing the file come with the sync in step 5.
 4. [ ] Remember what was deleted and when suggestions changed, and merge with that. Only importing uses it so far.
 5. [ ] The sync itself, and after that the warning with the orange dot.
 6. [ ] Update the instructions and the texts in the dialog. Alex saves a backup file on each device, then it's pushed and tested with two devices, one of them a phone. Check above all that the popup opens after Finish, as browsers only allow it shortly after a click.
 7. [ ] Move the decisions to CLAUDE-DECISIONS.md.
 
-After that, practice-roulette switches to `google-drive.js` as well. That's a separate step in its own repo, as it has real users. The file must then also be in `FILES` in its service-worker.js.
+practice-roulette already uses `google-drive.js` for connecting, since step 3. When the functions for the file are added in step 5, see whether it can use those too. That's a separate step in its own repo, as it has real users.
 
 ## Left out on purpose
 

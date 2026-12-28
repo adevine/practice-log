@@ -178,7 +178,8 @@ test('a file from someone else', async t => {
     await page.openTab('Review');
     await page.click('.logged-session');
     await page.click('#settingsBtn');
-    await page.checkEqual('HTML is only shown as text', await page.run(() => [typeof isHacked, document.querySelectorAll('img').length]), ['undefined', 0]);
+    await page.checkEqual('HTML is only shown as text', await page.run(() => [typeof isHacked, [...document.images].map(image => image.getAttribute('src'))]),
+        ['undefined', ['images/google-drive.png']]); // the only image on the page itself
     await page.reload();
     await page.checkEqual('it is recognized after reloading', await page.run(() => [routines[0].id, sessions[0].id]), ['__proto__', 'constructor']);
     await page.checkEqual('there are no errors in the page', page.errors, []);

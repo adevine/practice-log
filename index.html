@@ -949,6 +949,13 @@
             gap: 10px;
         }
 
+        #connectDriveBtn img {
+            width: 20px;
+            height: 20px;
+            margin: -3px 3px -3px -3px; /* so that it doesn't make the button higher */
+            vertical-align: middle;
+        }
+
         /* ── Footer ──────────────────────────────────────────────────────── */
         footer {
             text-align: center;
@@ -1277,14 +1284,27 @@
         </div>
     </dialog>
 
-    <!-- backup files and reports, opened by the button with the tray. Clicking outside the dialog closes it too.
-         Google Drive syncing will get its own part, between these two. -->
+    <!-- Google Drive, backup files and reports, opened by the button with the tray. Clicking outside the dialog closes it too.
+         Google Drive is first, as it's the easiest way for users to keep their data safe. -->
     <dialog id="backupDialog" aria-labelledby="backupHeading" onclick="if (event.target === this) this.close()">
         <div class="dialog-content">
             <h2 id="backupHeading" tabindex="-1" autofocus>Backup and reports</h2>
 
+            <h3>Google Drive</h3>
+            <!-- the text and the buttons depend on whether it's connected, see showDrive() -->
+            <p id="driveText" class="help-text" role="status"></p>
+            <p id="driveProblem" class="error-text" role="alert" hidden></p>
+            <div class="backup-buttons">
+                <button id="connectDriveBtn" class="outlined-btn" onclick="connectDrive()">
+                    <!-- Google's official logo, which may be resized, but not changed in any other way -->
+                    <img src="images/google-drive.png" alt="">
+                    <span></span>
+                </button>
+                <button id="disconnectDriveBtn" class="outlined-btn" onclick="disconnectDrive()">Disconnect</button>
+            </div>
+
             <h3>Backup</h3>
-            <p class="help-text">Your sessions and routines are only saved in this browser. Save them in a file now and then, so that you don't lose your practice history. To use them on another device, import the file there.</p>
+            <p class="help-text">Save your sessions and routines in a file, e.g. if you don't use Google Drive. To use them on another device, import the file there.</p>
             <div class="backup-buttons">
                 <button id="saveBackupBtn" class="outlined-btn" onclick="saveBackupFile()">Save backup file</button>
                 <button id="importBackupBtn" class="outlined-btn" onclick="document.getElementById('importPicker').click()">Import backup file</button>
@@ -1306,6 +1326,8 @@
     <!-- rings when the planned time of an activity is reached, see showTime() -->
     <audio id="bellSound" src="media/bell-notification-933.wav" preload="auto"></audio>
 
+    <!-- the general code for connecting to Google Drive, which is shared with practice-roulette -->
+    <script src="google-drive.js"></script>
     <script>
         // ── Saved data ──────────────────────────────────────────────────────
         // The finished sessions are saved in IndexedDB, which has much more room, and everything else in localStorage as JSON. All
@@ -3202,6 +3224,9 @@
 
         // called by the button with the tray in the header
         function openBackup() {
+            driveProblem = '';
+            drive.loadScript();
+            showDrive();
             document.getElementById('backupDialog').showModal();
         }
 
@@ -3467,6 +3492,69 @@
         function closeBackup(message) {
             document.getElementById('backupDialog').close();
             showToast(message);
+        }
+
+        // ── Google Drive ────────────────────────────────────────────────────
+        // Connecting to the user's Google Drive, in the Backup dialog. The general code for this is in google-drive.js.
+
+        // The app's id from the Google Cloud console. It isn't secret, as it only works on our own website.
+        const DRIVE_CLIENT_ID = '797996803633-nmfj9di67g1e9snag15q2fti82cop4ht.apps.googleusercontent.com';
+
+        let driveProblem = ''; // what went wrong the last time the user tried to connect, or ''
+        const drive = createGoogleDrive({
+            clientId: DRIVE_CLIENT_ID,
+            tokenKey: 'practiceLog.driveToken',
+            tokenExpiresAtKey: 'practiceLog.driveTokenExpiresAt',
+            onChange: showDrive
+        });
+        // Users who never connected only load Google's script when they open the dialog, so that Google doesn't know about the others.
+        // The privacy policy says so too.
+        if (drive.getState() !== 'disconnected') {
+            drive.loadScript();
+        }
+
+        // shows the part about Google Drive in the Backup dialog
+        function showDrive() {
+            const state = drive.getState();
+            const texts = {
+                disconnected: 'Connect your Google Drive to have the same practice log on all your devices, and to keep it safe if you ' +
+                    'lose one. The app only sees its own file there, and none of your other files in Drive.',
+                connecting: 'Waiting for Google...',
+                connected: 'Connected to your Google Drive.',
+                expired: 'Google Drive reconnects by itself the next time you save something. To get changes from your other devices now, ' +
+                    'click Reconnect.'
+            };
+            document.getElementById('driveText').textContent = texts[state];
+
+            const problem = drive.getScriptState() === 'failed' ? 'Google can\'t be reached. Please check your internet connection.' : driveProblem;
+            document.getElementById('driveProblem').textContent = problem;
+            document.getElementById('driveProblem').hidden = !problem;
+
+            const connectButton = document.getElementById('connectDriveBtn');
+            const disconnectButton = document.getElementById('disconnectDriveBtn');
+            connectButton.querySelector('span').textContent = state === 'expired' ? 'Reconnect' : 'Connect Google Drive';
+            connectButton.title = `${state === 'expired' ? 'Reconnect' : 'Connect'} to Google Drive to sync your practice log`;
+            connectButton.hidden = state === 'connected';
+            // also after the access has expired, for users who don't want to connect again
+            disconnectButton.hidden = state !== 'connected' && state !== 'expired';
+            connectButton.disabled = disconnectButton.disabled = state === 'connecting' || drive.getScriptState() !== 'loaded';
+        }
+
+        async function connectDrive() {
+            driveProblem = '';
+            const result = await drive.connect();
+            const problems = {
+                blocked: 'Your browser blocked the window from Google. Please allow pop-ups for this website, and try again.',
+                failed: 'Google Drive could not be connected. Please try again.'
+            };
+            driveProblem = problems[result] ?? ''; // nothing if the user closed the window
+            showDrive();
+        }
+
+        function disconnectDrive() {
+            if (confirm('Disconnect Google Drive? Your practice log stays in this browser, and nothing is deleted from your Google Drive.')) {
+                drive.disconnect();
+            }
         }
     </script>
 </body>
