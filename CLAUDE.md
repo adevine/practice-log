@@ -46,9 +46,7 @@ Routines and sessions can come from someone else, through an import or Google Dr
 
 Keep this section short: only what is in progress, and ideas for later. The plan for a larger feature gets its own file while it's being built (`CLAUDE-PLAN-<feature>.md`, also listed in `_config.yml`). When it's finished, move the decisions worth keeping to CLAUDE-DECISIONS.md, without the steps and commits, and delete the plan.
 
-Next, with its own plan:
-
-- The installable app. Copy the rules for this from the sister projects to this file, e.g. that new files must be added to `FILES` in service-worker.js.
+In progress: the installable app, see [CLAUDE-PLAN-installable-app.md](CLAUDE-PLAN-installable-app.md).
 
 Ideas for later:
 
