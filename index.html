@@ -129,9 +129,18 @@
         }
         /* the instructions at the top of the card, hidden until the ? button in the header is clicked */
         .instructions {
-            text-align: center;
-            margin-top: 0;
             margin-bottom: 20px;
+        }
+        .instructions p {
+            margin: 0 0 10px;
+            text-align: center;
+        }
+        .instructions ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+        .instructions li {
+            margin-bottom: 6px;
         }
 
         h2 {
@@ -1053,13 +1062,15 @@
     <!-- hidden until the saved sessions are loaded, see loadSessionsAndShowPage() -->
     <main class="container" hidden>
         <!-- instructions, hidden until the ? button in the header is clicked -->
-        <p id="instructions" class="instructions" hidden>
-            Practice Log helps you plan and log your music practice sessions.<br/>
-            A <b>routine</b> is a list of activities to practice, with the minutes for each. Click "New routine" to make your own, or "Edit" to update an existing routine.<br/>
-            Click "Start" when you're ready to begin a practice <b>session</b>, and go through its activities one by one. Use the timer, or just click e.g. "Did 10 min", and click "Finish session" when you're done.<br/>
-            The Review tab shows your history of everything you have practiced.<br/>
-            Use the button at the top left to save your practice log in a backup file, move it to another device, or export reports.
-        </p>
+        <div id="instructions" class="instructions" hidden>
+            <p>Practice Log helps you plan and log your music practice sessions.</p>
+            <ul>
+                <li>A <b>routine</b> is a list of activities to practice, with the minutes for each. Click "New routine" to make your own, or "Edit" to update an existing routine.</li>
+                <li>Click "Start" when you're ready to begin a <b>practice session</b>, and go through its activities one by one. Use the timer, or just click e.g. "Did 10 min", and click "Finish session" when you're done.</li>
+                <li>The Review tab shows your history of everything you have practiced.</li>
+                <li>Your practice log is saved in this browser. Use the button at the top left to connect your <b>Google Drive</b>, which saves your data in Drive and syncs it between your devices. You can also save a backup file or export reports.</li>
+            </ul>
+        </div>
 
         <!-- Practice tab: choosing a routine, and logging a session -->
         <section id="practiceSection">
@@ -3880,7 +3891,8 @@
             }
             const syncedAt = new Date(lastSync.syncedAt);
             const day = formatRecentDay(syncedAt).replace(/^(Today|Yesterday)$/, word => word.toLowerCase());
-            return `Connected to your Google Drive. Last synced ${day} at ${formatTimeOfDay(syncedAt)}.`;
+            return `Connected to your Google Drive. Last synced ${day} at ${formatTimeOfDay(syncedAt)}.` +
+                (currentSession ? ' The session in progress is synced when you finish it.' : '');
         }
 
         async function connectDrive() {

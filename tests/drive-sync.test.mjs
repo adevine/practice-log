@@ -486,6 +486,10 @@ test('syncing while something is open', async t => {
     await sync(page);
     await page.checkEqual('the session in progress goes on', await page.run(() => [document.getElementById('sessionNotes').value, localStorage.getItem('practiceLog.currentSession'), routines[0].name]),
         ['Typing', current, 'From Drive']);
+    await page.click('#backupBtn');
+    await waitForSync(page);
+    await page.checkEqual('the dialog says that it isn\'t synced yet', await getDialog(page), { text: `${SYNCED.text} The session in progress is synced when you finish it.`, problem: '' });
+    await page.click('#closeBackupBtn');
     await page.run(() => { clearCurrentSession(); openRoutineEditor(routines[1]); });
     await page.type('#routineName', 'Mine');
     setInDrive({ deleted: [{ list: 'routines', id: 'b', deletedAt: later }] });
